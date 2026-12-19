@@ -1,0 +1,21 @@
+{
+  "feature-flags": {
+    "enable-international-welcome": {
+      "value": false,
+      "modifiers": {
+        "type": "environment",
+        "contexts": {
+          "qa": {
+            "value": false,
+            "modifiers": {
+              "type": "user",
+              "contexts": {
+                "joe": { "value": true }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

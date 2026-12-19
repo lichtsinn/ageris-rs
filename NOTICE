@@ -1,0 +1,20 @@
+Ageris
+Copyright 2018 Medallia, Inc.
+Copyright 2026 Mario Lichtsinn
+
+ageris-rs is a Rust port of Ageris (https://github.com/lichtsinn/ageris), which
+continues Merci (Medallia).
+
+This product includes software originally developed at Medallia, Inc. and
+released as "Merci" under the Apache License, Version 2.0 through version 0.1.2
+(October 2018), published under group id com.medallia.merci from
+https://github.com/medallia/merci.
+
+This distribution is an independent continuation of that project, renamed to
+Ageris. It is not produced, maintained or endorsed by Medallia, Inc. Releases
+from version 0.2.0 onwards are published under group id io.github.lichtsinn.
+Files carrying a "Modifications copyright" line in their header differ from the
+versions released by Medallia, Inc.; the repository history records each change.
+
+"Merci" is named here only to identify the origin of this software, which
+section 6 of the Apache License, Version 2.0 permits. No other use is made of it.

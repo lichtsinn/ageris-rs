@@ -1,0 +1,13 @@
+{
+  "configs": {
+    "com.example.RateLimits": {
+      "value": { "per_second": 10 },
+      "modifiers": {
+        "type": "plan",
+        "contexts": {
+          "pro": { "value": { "per_second": 100 } }
+        }
+      }
+    }
+  }
+}

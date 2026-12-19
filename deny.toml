@@ -1,0 +1,26 @@
+# cargo deny check: advisories, licenses, bans and sources (https://embarkstudios.github.io/cargo-deny/)
+[graph]
+all-features = true
+
+[advisories]
+version = 2
+yanked = "deny"
+
+[licenses]
+version = 2
+allow = ["Apache-2.0", "MIT", "BSD-2-Clause", "BSD-3-Clause", "ISC", "Unicode-3.0", "Zlib"]
+confidence-threshold = 0.8
+unused-allowed-license = "allow"
+# WebAssembly only, Mozilla root certificate data (through rustls-platform-verifier; no other target compiles it)
+exceptions = [{ crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] }]
+
+# the crate itself is not published yet; its dependencies are still checked
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "warn"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
