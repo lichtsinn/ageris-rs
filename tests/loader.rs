@@ -7,10 +7,14 @@
 mod common;
 
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::Duration;
 
-use ageris::{Ageris, Context, Error, FeatureFlagManager, FileFetcher, Loader, Status};
+use ageris::{
+    Ageris, AgerisBuilder, Context, Error, FeatureFlagManager, FileFetcher, Loader, Status,
+};
 use common::{Script, Scripted, scripted};
 
 const A: &str = r#"{"feature-flags":{"a":{"value":true}}}"#;
@@ -21,8 +25,8 @@ const CONFIGS: &str = r#"{"configs":{"limits":{"value":{"max":1}}}}"#;
 /// For waits that end long before, unless the test fails.
 const LONG: Duration = Duration::from_secs(10);
 
-/// A started loader and the script that feeds it. The script is dropped first, so that the loader never waits for a
-/// reply while it is shut down, also when a test fails.
+/// A started loader and the script that feeds it. The script is dropped first, so that a fetch in progress fails and the
+/// loader's thread can end, also when a test fails. Dropping the loader only signals the thread; `shutdown` waits for it.
 struct Started {
     script: Script,
     loader: Loader,
@@ -87,7 +91,7 @@ fn builder_refuses_a_missing_fetcher_and_a_short_interval() {
     let refused = Ageris::builder().build().unwrap_err();
     assert_eq!(
         refused,
-        Error::Settings("No fetcher: call fetcher() before build()".to_owned())
+        Error::Settings("no fetcher: call fetcher() before build()".to_owned())
     );
 
     let with_interval = |interval| {
@@ -98,7 +102,7 @@ fn builder_refuses_a_missing_fetcher_and_a_short_interval() {
     };
     assert_eq!(
         with_interval(Duration::ZERO).unwrap_err().to_string(),
-        "Refresh interval must be at least one millisecond, but was 0ns"
+        "refresh interval must be at least one millisecond, but was 0ns"
     );
     assert!(with_interval(Duration::from_micros(999)).is_err());
     assert!(with_interval(Duration::from_millis(1)).is_ok());
@@ -124,7 +128,7 @@ fn status_and_events_follow_java() {
     assert!(matches!(flags.status(), Status::NotLoaded { .. }));
     assert_eq!(
         cause(&flags.status(), "ff.json"),
-        Error::Format("Missing root field feature-flags".to_owned())
+        Error::Format("missing root field feature-flags".to_owned())
     );
     assert!(heard().is_empty());
 
@@ -148,7 +152,7 @@ fn status_and_events_follow_java() {
     assert!(
         cause(&broken, "ff.json")
             .to_string()
-            .starts_with("Cannot read a: ")
+            .starts_with("cannot read a: ")
     );
     assert!(heard().is_empty());
 
@@ -266,7 +270,7 @@ fn await_first_load_waits_for_every_manager() {
     assert_eq!(
         refused,
         Err(Error::Timeout(
-            "Not loaded within 0ns: configs.json (no attempt has ended yet)".to_owned()
+            "not loaded within 0ns: configs.json (no attempt has ended yet)".to_owned()
         ))
     );
 
@@ -310,7 +314,7 @@ fn failed_first_refresh_ends_only_the_wait_for_the_first_attempt() {
     assert_eq!(
         started.loader.await_first_load(Duration::ZERO),
         Err(Error::Timeout(
-            "Not loaded within 0ns: ff.json (gone)".to_owned()
+            "not loaded within 0ns: ff.json (gone)".to_owned()
         ))
     );
 }
@@ -373,14 +377,69 @@ fn shutdown_stops_and_joins_the_thread() {
 }
 
 #[test]
-fn drop_stops_and_joins_the_thread() {
+fn drop_signals_the_thread_without_waiting() {
     let (flags, Started { script, loader }) = loaded_flags();
+    let (done, dropped) = mpsc::channel();
+    thread::spawn(move || {
+        drop(loader);
+        let _ = done.send(());
+    });
+    assert_eq!(dropped.recv_timeout(LONG), Ok(()));
+    assert!(!script.is_dropped(), "the fetch is still in progress");
 
-    script.close();
+    // The refresh in progress is finished, and no other one starts.
+    script.reply("ff.json", Ok(B));
+    script.wait_for_drop();
+    assert!(flags.is_active("b", &Context::new()));
+}
+
+#[test]
+fn drop_between_refreshes_ends_the_thread() {
+    let (fetcher, script) = scripted();
+    let ageris = Ageris::builder()
+        .fetcher(fetcher)
+        .refresh_every(Duration::from_secs(3600))
+        .build()
+        .unwrap();
+    ageris.feature_flags("ff.json");
+    let Started { script, loader } = start(ageris, script);
+    script.reply("ff.json", Ok(A));
+    assert_eq!(loader.await_first_load(LONG), Ok(()));
+
     drop(loader);
 
-    assert!(script.is_dropped());
-    assert!(flags.is_active("a", &Context::new()));
+    script.wait_for_drop();
+}
+
+#[test]
+fn shutdown_inside_a_listener_returns() {
+    let (fetcher, script) = scripted();
+    let ageris = ageris(fetcher);
+    let flags = ageris.feature_flags("ff.json");
+    let slot = Arc::new(Mutex::new(None::<Loader>));
+    let taken = Arc::clone(&slot);
+    let returned = Arc::new(AtomicBool::new(false));
+    let set = Arc::clone(&returned);
+    flags.on_update(move |_| {
+        if let Some(loader) = taken.lock().unwrap().take() {
+            loader.shutdown();
+        }
+        set.store(true, Ordering::SeqCst);
+    });
+    *slot.lock().unwrap() = Some(ageris.start().unwrap());
+
+    script.reply("ff.json", Ok(A));
+    script.wait_for_drop();
+
+    assert!(returned.load(Ordering::SeqCst));
+}
+
+#[test]
+fn the_default_builder_is_the_one_of_builder() {
+    assert_eq!(
+        format!("{:?}", AgerisBuilder::default()),
+        format!("{:?}", Ageris::builder())
+    );
 }
 
 /// Loads once with a long `interval`, then shuts down while the loader waits for the next refresh.
@@ -454,7 +513,7 @@ fn fetcher_panic_is_the_recorded_failure() {
     started.script.panic("ff.json", "boom");
     assert_eq!(
         cause(&flags.status(), "ff.json"),
-        Error::Fetch("The fetcher panicked: boom".to_owned())
+        Error::Fetch("the fetcher panicked: boom".to_owned())
     );
 
     started.script.answer("ff.json", Ok(A));
@@ -477,7 +536,8 @@ impl<'de> serde::Deserialize<'de> for Picky {
 fn panic_while_reading_a_config_keeps_the_last_good_one() {
     let (fetcher, script) = scripted();
     let ageris = ageris(fetcher);
-    let configs = ageris.configs("c.json").register::<Picky>("n").unwrap();
+    let configs = ageris.configs("c.json");
+    configs.register::<Picky>("n").unwrap();
     let started = start(ageris, script);
     let script = &started.script;
     let number = || configs.get::<Picky>("n", &Context::new()).unwrap().0;
@@ -486,7 +546,7 @@ fn panic_while_reading_a_config_keeps_the_last_good_one() {
     script.answer("c.json", Ok(r#"{"configs":{"n":{"value":-1}}}"#));
     assert_eq!(
         cause(&configs.status(), "c.json"),
-        Error::Format("Reading the content panicked: negative".to_owned())
+        Error::Format("reading the content panicked: negative".to_owned())
     );
     assert_eq!(number(), 1);
 

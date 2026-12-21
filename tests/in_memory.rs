@@ -76,6 +76,21 @@ fn set_flag_replaces_a_loaded_flag() {
 }
 
 #[test]
+fn clones_share_flags_and_configs() {
+    let memory = InMemory::new();
+    let clone = memory.clone();
+
+    clone.set_flag("f", true);
+    clone.set_config("n", 5_u32).unwrap();
+
+    assert!(memory.feature_flags().is_active("f", &Context::new()));
+    assert_eq!(
+        *memory.configs().get::<u32>("n", &Context::new()).unwrap(),
+        5
+    );
+}
+
+#[test]
 fn failed_load_keeps_the_last_good_flags() {
     let memory = InMemory::new();
     memory.load_feature_flags(SCENARIO).unwrap();

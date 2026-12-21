@@ -39,8 +39,8 @@ fn xj(hosts: &[&str], port: i32, timeout_seconds: i64, description: &str) -> XjC
 #[test]
 fn xj_config_fixture() {
     let memory = InMemory::new();
-    let configs = memory
-        .configs()
+    let configs = memory.configs();
+    configs
         .register::<XjConfig>(format!("{PACKAGE}XJConfig"))
         .unwrap();
     memory.load_configs(CONFIGS).unwrap();
@@ -95,7 +95,8 @@ fn xj_config_fixture() {
 /// `ContextEvaluateTest`'s trees, written as files with text values.
 fn texts(entry: &str) -> ConfigManager {
     let memory = InMemory::new();
-    let configs = memory.configs().register::<String>("c").unwrap();
+    let configs = memory.configs();
+    configs.register::<String>("c").unwrap();
     memory
         .load_configs(&format!(r#"{{ "configs": {{ "c": {entry} }} }}"#))
         .unwrap();

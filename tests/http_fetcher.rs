@@ -234,7 +234,7 @@ fn refused_connection_fails() {
 
     let message = refusal(&fetcher, "ff.json");
 
-    let expected = format!("Cannot fetch {base}/ff.json: ");
+    let expected = format!("cannot fetch {base}/ff.json: ");
     assert!(message.starts_with(&expected), "{message}");
 }
 
@@ -248,7 +248,7 @@ fn request_timeout_fails() {
 
     let message = refusal(&fetcher, "ff.json");
 
-    let expected = format!("Cannot fetch {}: ", server.url("/ff.json"));
+    let expected = format!("cannot fetch {}: ", server.url("/ff.json"));
     assert!(message.starts_with(&expected), "{message}");
     assert!(message.contains("timeout"), "{message}");
 }
@@ -264,7 +264,7 @@ fn request_timeout_covers_redirects() {
 
     let message = refusal(&fetcher, "ff.json");
 
-    let expected = format!("Cannot fetch {}: ", server.url("/elsewhere"));
+    let expected = format!("cannot fetch {}: ", server.url("/elsewhere"));
     assert!(message.starts_with(&expected), "{message}");
 }
 
@@ -307,7 +307,7 @@ fn headers_come_from_the_supplier_on_each_request() {
     let url = server.url("/ff.json");
     assert_eq!(
         message,
-        format!("Cannot get the headers for {url}: no token left")
+        format!("cannot get the headers for {url}: no token left")
     );
 }
 
@@ -429,7 +429,7 @@ fn https_fails_against_a_server_without_tls() {
     let message = refusal(&fetcher, "ff.json");
 
     server.join().unwrap();
-    let expected = format!("Cannot fetch {base}/ff.json: ");
+    let expected = format!("cannot fetch {base}/ff.json: ");
     assert!(message.starts_with(&expected), "{message}");
 }
 

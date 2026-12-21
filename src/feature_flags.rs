@@ -69,7 +69,7 @@ impl FlagSnapshot {
                     root: tree::build(LABEL, &name, node, Position::Entry, &mut |raw, position| {
                         flag_value(&name, raw, position)
                     })
-                    .map_err(|problem| Error::Format(format!("Cannot read {name}: {problem}")))?,
+                    .map_err(|problem| Error::Format(format!("cannot read {name}: {problem}")))?,
                 })),
                 None => {
                     log::warn!(target: "ageris", "Feature flag {name} is null; it answers the caller's default");
@@ -102,8 +102,8 @@ fn flag_value(name: &str, raw: &RawValue, position: Position) -> Result<bool, St
             Ok(value)
         }
         Err(ValueProblem::Missing) => Err(match position {
-            Position::Entry => "An entry needs a \"value\"".to_owned(),
-            Position::Rule => "A rule needs a \"value\"".to_owned(),
+            Position::Entry => "an entry needs a \"value\"".to_owned(),
+            Position::Rule => "a rule needs a \"value\"".to_owned(),
         }),
         Err(ValueProblem::Refused(message)) => Err(message),
     }
@@ -112,6 +112,26 @@ fn flag_value(name: &str, raw: &RawValue, position: Position) -> Result<bool, St
 /// Answers whether feature flags are active for a context, from the flags loaded last.
 ///
 /// Clones share the same flags: a new load is seen by every clone. A lookup never blocks, allocates or fails.
+///
+/// A manager made with `default()` is detached and empty: no loader refreshes it, so its status stays
+/// `NotLoaded { error: None }` and every flag is unknown.
+///
+/// ```
+/// use ageris::Context;
+/// use ageris::testing::InMemory;
+///
+/// let memory = InMemory::new();
+/// memory.load_feature_flags(r#"{ "feature-flags": { "enable-checkout": { "value": false,
+///     "modifiers": { "type": "environment", "contexts": { "qa": { "value": true } } } } } }"#)?;
+/// let flags = memory.feature_flags();
+///
+/// assert!(flags.is_active("enable-checkout", &Context::new().with("environment", "qa")));
+/// assert!(!flags.is_active("enable-checkout", &Context::new()));
+/// // An unknown flag is off, unless the caller says otherwise.
+/// assert!(!flags.is_active("not-defined", &Context::new()));
+/// assert!(flags.is_active_or("not-defined", &Context::new(), true));
+/// # Ok::<(), ageris::Error>(())
+/// ```
 #[derive(Clone, Default)]
 pub struct FeatureFlagManager {
     shared: Arc<Shared>,

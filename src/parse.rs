@@ -49,7 +49,7 @@ pub(crate) struct RawRule {
 
 /// The entries under the root field `root` of `content`, in file order; `None` for an entry written as `null`.
 pub(crate) fn entries(content: &str, root: &str) -> Result<Vec<(String, Option<RawNode>)>, Error> {
-    let missing_root = || Error::Format(format!("Missing root field {root}"));
+    let missing_root = || Error::Format(format!("missing root field {root}"));
     if content.trim_matches(is_json_whitespace).is_empty() {
         return Err(missing_root());
     }
@@ -109,12 +109,12 @@ pub(crate) fn read<T: Send>(
             .spawn_scoped(scope, read)
             .map_err(|error| {
                 Error::Format(format!(
-                    "Cannot start a thread to read a deeply nested file: {error}"
+                    "cannot start a thread to read a deeply nested file: {error}"
                 ))
             })?;
         reader.join().unwrap_or_else(|_| {
             Err(Error::Format(
-                "Reading a deeply nested file failed".to_owned(),
+                "reading a deeply nested file failed".to_owned(),
             ))
         })
     })
@@ -162,9 +162,9 @@ fn file_error(error: &serde_json::Error) -> Error {
 fn entry_error(name: &str, error: &serde_json::Error) -> Error {
     let message = message(error);
     if let Some(problem) = message.strip_prefix(UNDECODABLE) {
-        return Error::Json(format!("Cannot read {name}: {problem}"));
+        return Error::Json(format!("cannot read {name}: {problem}"));
     }
-    let text = format!("Cannot read {name}: {message}");
+    let text = format!("cannot read {name}: {message}");
     match error.classify() {
         Category::Data => Error::Format(text),
         _ => Error::Json(text),
@@ -179,8 +179,8 @@ const UNDECODABLE: &str = "\u{0}undecodable: ";
 /// not be decoded, as for the texts serde_json decodes itself, else [`Error::Format`].
 pub(crate) fn problem_in(name: &str, problem: &str) -> Error {
     match problem.strip_prefix(UNDECODABLE) {
-        Some(problem) => Error::Json(format!("Cannot read {name}: {problem}")),
-        None => Error::Format(format!("Cannot read {name}: {problem}")),
+        Some(problem) => Error::Json(format!("cannot read {name}: {problem}")),
+        None => Error::Format(format!("cannot read {name}: {problem}")),
     }
 }
 
@@ -217,7 +217,7 @@ impl<'de> Visitor<'de> for RootVisitor<'_> {
             if key == self.root {
                 if found.is_some() {
                     return Err(de::Error::custom(format!(
-                        "Root field {} appears twice",
+                        "root field {} appears twice",
                         self.root
                     )));
                 }
@@ -288,7 +288,7 @@ impl<'de> Deserialize<'de> for Entries {
                     let raw = map.next_value::<Box<RawValue>>()?;
                     if !names.insert(name.clone()) {
                         return Err(de::Error::custom(format!(
-                            "Cannot read {name}: Name \"{name}\" appears twice"
+                            "cannot read {name}: name \"{name}\" appears twice"
                         )));
                     }
                     entries.push((name, raw));
@@ -336,18 +336,18 @@ impl<'de> Visitor<'de> for NodeVisitor {
         }
         if let Some(key) = unknown {
             return Err(de::Error::custom(format!(
-                "Unknown key \"{key}\" in an entry; an entry may hold value, modifiers and comment"
+                "unknown key \"{key}\" in an entry; an entry may hold value, modifiers and comment"
             )));
         }
-        let value = value.ok_or_else(|| de::Error::custom("An entry needs a \"value\""))?;
+        let value = value.ok_or_else(|| de::Error::custom("an entry needs a \"value\""))?;
         Ok(RawNode {
             value,
             modifiers: modifiers.map(Box::new),
         })
     }
 
-    refuse_other_types!("An entry must be an object");
-    refuse_seq!("An entry must be an object");
+    refuse_other_types!("an entry must be an object");
+    refuse_seq!("an entry must be an object");
 }
 
 /// The keys seen in one object, to refuse a key written twice.
@@ -369,7 +369,7 @@ impl Keys {
             Ok(())
         } else {
             Err(E::custom(format!(
-                "Key \"{key}\" appears twice in {}",
+                "key \"{key}\" appears twice in {}",
                 self.within
             )))
         }
@@ -412,7 +412,7 @@ impl<'de> Visitor<'de> for ModifiersVisitor {
                 }
             }
         }
-        let missing = || de::Error::custom("Configuration modifiers require a \"type\"");
+        let missing = || de::Error::custom("configuration modifiers require a \"type\"");
         let written = kind.ok_or_else(missing)?;
         let kind = coerce::type_text(&written).map_err(|problem| match problem {
             coerce::TypeProblem::Missing => missing(),
@@ -424,12 +424,12 @@ impl<'de> Visitor<'de> for ModifiersVisitor {
             .map_err(de::Error::custom)?;
         if contexts.is_none() && rules.is_empty() {
             return Err(de::Error::custom(format!(
-                "Configuration modifiers of type {kind} need \"contexts\" or at least one rule in \"rules\""
+                "configuration modifiers of type {kind} need \"contexts\" or at least one rule in \"rules\""
             )));
         }
         if let Some(key) = unknown {
             return Err(de::Error::custom(format!(
-                "Unknown key \"{key}\" in modifiers; modifiers may hold type, contexts, rules and comment"
+                "unknown key \"{key}\" in modifiers; modifiers may hold type, contexts, rules and comment"
             )));
         }
         Ok(RawModifiers {
@@ -451,10 +451,10 @@ fn checked_rules(kind: &str, rules: Vec<Option<RawRule>>) -> Result<Vec<RawRule>
         .enumerate()
         .map(|(index, rule)| {
             let number = index + 1;
-            let rule = rule.ok_or_else(|| format!("Rule {number} for {kind} is null"))?;
+            let rule = rule.ok_or_else(|| format!("rule {number} for {kind} is null"))?;
             if rule.one_of.is_empty() && rule.threshold.is_none() {
                 return Err(format!(
-                    "Rule {number} for {kind} has no match: it needs \"in\" or \"percent\""
+                    "rule {number} for {kind} has no match: it needs \"in\" or \"percent\""
                 ));
             }
             Ok(rule)
@@ -479,7 +479,7 @@ impl<'de> Deserialize<'de> for NamedContexts {
                 while let Some(name) = map.next_key::<String>()? {
                     if !names.insert(name.clone()) {
                         return Err(de::Error::custom(format!(
-                            "Name \"{name}\" appears twice in contexts"
+                            "name \"{name}\" appears twice in contexts"
                         )));
                     }
                     let node = map.next_value::<Option<RawNode>>()?;
@@ -560,12 +560,12 @@ impl<'de> Visitor<'de> for RuleVisitor {
                 }
                 _ => {
                     return Err(de::Error::custom(format!(
-                        "Unknown key \"{key}\" in a rule; a rule may hold in, percent, value, modifiers and comment"
+                        "unknown key \"{key}\" in a rule; a rule may hold in, percent, value, modifiers and comment"
                     )));
                 }
             }
         }
-        let value = value.ok_or_else(|| de::Error::custom("A rule needs a \"value\""))?;
+        let value = value.ok_or_else(|| de::Error::custom("a rule needs a \"value\""))?;
         Ok(RawRule {
             one_of: one_of.map_or_else(HashSet::new, |OneOf(values)| values),
             threshold,
@@ -577,8 +577,8 @@ impl<'de> Visitor<'de> for RuleVisitor {
         })
     }
 
-    refuse_other_types!("A rule must be an object");
-    refuse_seq!("A rule must be an object");
+    refuse_other_types!("a rule must be an object");
+    refuse_seq!("a rule must be an object");
 }
 
 /// The threshold of a `percent` written as `raw`; `None` for `null`.

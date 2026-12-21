@@ -22,8 +22,8 @@ fn example_files_load_with_the_values_the_example_prints() {
         .build()
         .unwrap();
     let flags = ageris.feature_flags("feature-flags.json");
-    let configs = ageris
-        .configs("configs.json")
+    let configs = ageris.configs("configs.json");
+    configs
         .register::<RateLimits>("com.example.RateLimits")
         .unwrap();
 

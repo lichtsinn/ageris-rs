@@ -41,6 +41,7 @@ const SHORTEST_INTERVAL: Duration = Duration::from_millis(1);
 /// }
 /// # Ok::<(), ageris::Error>(())
 /// ```
+#[must_use = "nothing is refreshed until it is started"]
 pub struct Ageris {
     fetcher: Box<dyn Fetcher>,
     interval: Duration,
@@ -60,10 +61,7 @@ impl fmt::Debug for Ageris {
 impl Ageris {
     /// Starts with the settings: a fetcher, and how often to refresh.
     pub fn builder() -> AgerisBuilder {
-        AgerisBuilder {
-            fetcher: None,
-            interval: DEFAULT_INTERVAL,
-        }
+        AgerisBuilder::default()
     }
 
     /// A manager for the feature flags of `file`. It holds none until the loader has loaded the file.
@@ -91,6 +89,10 @@ impl Ageris {
 
     /// Starts the loader on a thread of its own. It refreshes every manager at once, and then each of them again when
     /// the refresh interval has passed since its last refresh ended.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Thread`] if the operating system cannot start the thread.
     pub fn start(self) -> Result<Loader, Error> {
         let readers = self
             .readers
@@ -109,7 +111,7 @@ impl Ageris {
         let thread = thread::Builder::new()
             .name("ageris-loader".to_owned())
             .spawn(move || running.run(&*fetcher, interval))
-            .map_err(|error| Error::Thread(format!("Cannot start the loader's thread: {error}")))?;
+            .map_err(|error| Error::Thread(format!("cannot start the loader's thread: {error}")))?;
         Ok(Loader {
             shared,
             thread: Some(thread),
@@ -118,9 +120,20 @@ impl Ageris {
 }
 
 /// The settings of an [`Ageris`].
+#[must_use = "a builder does nothing until it is built"]
 pub struct AgerisBuilder {
     fetcher: Option<Box<dyn Fetcher>>,
     interval: Duration,
+}
+
+impl Default for AgerisBuilder {
+    /// No fetcher, and a refresh interval of 180 seconds; the same as [`Ageris::builder`].
+    fn default() -> Self {
+        Self {
+            fetcher: None,
+            interval: DEFAULT_INTERVAL,
+        }
+    }
 }
 
 impl fmt::Debug for AgerisBuilder {
@@ -146,16 +159,20 @@ impl AgerisBuilder {
         self
     }
 
-    /// Checks the settings. Fails with [`Error::Settings`] if there is no fetcher or the interval is too short.
+    /// Checks the settings.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Settings`] if there is no fetcher or the interval is shorter than one millisecond.
     pub fn build(self) -> Result<Ageris, Error> {
         let Some(fetcher) = self.fetcher else {
             return Err(Error::Settings(
-                "No fetcher: call fetcher() before build()".to_owned(),
+                "no fetcher: call fetcher() before build()".to_owned(),
             ));
         };
         if self.interval < SHORTEST_INTERVAL {
             return Err(Error::Settings(format!(
-                "Refresh interval must be at least one millisecond, but was {:?}",
+                "refresh interval must be at least one millisecond, but was {:?}",
                 self.interval
             )));
         }
@@ -170,6 +187,10 @@ impl AgerisBuilder {
 /// Keeps the managers of an [`Ageris`] up to date from a background thread, until it is shut down or dropped.
 ///
 /// Keep it for as long as the managers should refresh. They answer from what they loaded last after that.
+///
+/// Dropping it tells the thread to end and does not wait for it: a refresh in progress is finished first, so it may
+/// still update the managers and call their listeners after the drop has returned, but no other refresh starts. Use
+/// [`shutdown`](Self::shutdown) to wait for the thread.
 #[must_use = "dropping the loader ends the refresh of its managers"]
 pub struct Loader {
     shared: Arc<Shared>,
@@ -189,28 +210,49 @@ impl fmt::Debug for Loader {
 impl Loader {
     /// Waits until every manager has loaded once and its listeners have been called for that load.
     ///
-    /// Fails with [`Error::Timeout`], which names the managers that have not loaded and why, if `timeout` passes first.
     /// A first attempt that fails does not end the wait, since a later refresh may succeed; see
     /// [`await_first_attempt`](Self::await_first_attempt). Do not call it from a listener: it would wait for itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Timeout`], which names the managers that have not loaded and why, if `timeout` passes first.
     pub fn await_first_load(&self, timeout: Duration) -> Result<(), Error> {
         self.wait("loaded", timeout, |progress| progress.loaded)
     }
 
     /// Waits until every manager has loaded or has failed to once; the status of each manager then says which.
     ///
-    /// An application that must not start without its files learns of a mistake in one at once this way. Fails with
-    /// [`Error::Timeout`] if `timeout` passes first. Do not call it from a listener: it would wait for itself.
+    /// An application that must not start without its files learns of a mistake in one at once this way. Do not call
+    /// it from a listener: it would wait for itself.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Timeout`] if `timeout` passes first.
     pub fn await_first_attempt(&self, timeout: Duration) -> Result<(), Error> {
         self.wait("attempted", timeout, |progress| progress.attempted)
     }
 
-    /// Ends the refresh of the managers and waits until the loader's thread has ended. Dropping the loader does the
-    /// same.
+    /// Ends the refresh of the managers and waits until the loader's thread has ended. Dropping the loader ends the
+    /// refresh too, but does not wait.
     ///
-    /// A refresh in progress is finished first, so this waits for as long as the fetcher and the listeners take. Called
+    /// A refresh in progress is finished first, so this waits for as long as the fetcher and the listeners take. In
+    /// async code, call it where blocking is allowed, such as `spawn_blocking`, or drop the loader instead. Called
     /// from a listener, on the loader's own thread, it does not wait: the thread ends once the listeners have returned.
-    pub fn shutdown(self) {
-        drop(self);
+    pub fn shutdown(mut self) {
+        self.stop();
+        let Some(thread) = self.thread.take() else {
+            return;
+        };
+        // A listener that shuts the loader down runs on that thread, which cannot wait for itself.
+        if thread.thread().id() != thread::current().id() && thread.join().is_err() {
+            log::error!(target: "ageris", "The loader's thread panicked");
+        }
+    }
+
+    /// Tells the thread to end before its next refresh.
+    fn stop(&self) {
+        lock(&self.shared.state).stopped = true;
+        self.shared.changed.notify_all();
     }
 
     fn wait(
@@ -240,7 +282,7 @@ impl Loader {
                             .map(|(_, reader)| format!("{} ({})", reader.file, reader.holdup()))
                             .collect();
                         return Err(Error::Timeout(format!(
-                            "Not {what} within {timeout:?}: {}",
+                            "not {what} within {timeout:?}: {}",
                             missing.join(", ")
                         )));
                     }
@@ -256,17 +298,11 @@ impl Loader {
     }
 }
 
+/// Dropping the loader only signals its thread, so that it does not block, in async code for one. A refresh in progress
+/// is still finished; [`Loader::shutdown`] waits for it.
 impl Drop for Loader {
     fn drop(&mut self) {
-        lock(&self.shared.state).stopped = true;
-        self.shared.changed.notify_all();
-        let Some(thread) = self.thread.take() else {
-            return;
-        };
-        // A listener that drops the loader runs on that thread, which cannot wait for itself.
-        if thread.thread().id() != thread::current().id() && thread.join().is_err() {
-            log::error!(target: "ageris", "The loader's thread panicked");
-        }
+        self.stop();
     }
 }
 
@@ -382,11 +418,11 @@ impl Reader {
                 true
             }
             Err(cause) => {
+                log::error!(target: "ageris", "cannot load {}: {cause}", self.file);
                 let error = Error::Load {
                     file: self.file.clone(),
                     cause: Box::new(cause),
                 };
-                log::error!(target: "ageris", "{error}");
                 watch.failed(error);
                 false
             }
@@ -398,12 +434,12 @@ impl Reader {
         let json = panic::catch_unwind(AssertUnwindSafe(|| fetcher.fetch(&self.file)))
             .unwrap_or_else(|panic| {
                 let message = panic_message(&*panic);
-                Err(Error::Fetch(format!("The fetcher panicked: {message}")))
+                Err(Error::Fetch(format!("the fetcher panicked: {message}")))
             })?;
         panic::catch_unwind(AssertUnwindSafe(|| self.target.load(&json))).unwrap_or_else(|panic| {
             let message = panic_message(&*panic);
             Err(Error::Format(format!(
-                "Reading the content panicked: {message}"
+                "reading the content panicked: {message}"
             )))
         })
     }
@@ -420,3 +456,19 @@ impl Reader {
         }
     }
 }
+
+/// Checks that a builder and an unstarted `Ageris` warn when dropped unused.
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// ageris::Ageris::builder();
+/// ```
+///
+/// ```compile_fail
+/// #![deny(unused_must_use)]
+/// # use ageris::{Ageris, FileFetcher};
+/// Ageris::builder().fetcher(FileFetcher::new(".")).build()?;
+/// # Ok::<(), ageris::Error>(())
+/// ```
+#[cfg(doctest)]
+struct MustUse;

@@ -115,10 +115,8 @@ struct NumberConfig {
 #[test]
 fn typed_configs_of_release_020() {
     let memory = InMemory::new();
-    let configs = memory
-        .configs()
-        .register::<NumberConfig>(NUMBER_CONFIG)
-        .unwrap();
+    let configs = memory.configs();
+    configs.register::<NumberConfig>(NUMBER_CONFIG).unwrap();
     memory.load_configs(CONFIGS_020).unwrap();
     let number = |pairs: &[(&str, &str)]| {
         configs

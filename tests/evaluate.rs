@@ -19,9 +19,7 @@ const FLAGS: &str = r#"{ "feature-flags": {
             "eu1": { "value": false } } } } } } } } }"#;
 
 fn ctx(pairs: &[(&str, &str)]) -> Context {
-    pairs
-        .iter()
-        .fold(Context::new(), |c, (t, v)| c.with(*t, *v))
+    pairs.iter().copied().collect()
 }
 
 fn qa() -> Context {
@@ -287,7 +285,8 @@ const JSON_CONFIGS: &str = r#"{ "configs": {
 
 fn numbers() -> ConfigManager {
     let memory = InMemory::new();
-    let configs = memory.configs().register::<Number>(NUMBER).unwrap();
+    let configs = memory.configs();
+    configs.register::<Number>(NUMBER).unwrap();
     memory.load_configs(CONFIGS).unwrap();
     configs
 }

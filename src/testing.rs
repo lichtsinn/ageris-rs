@@ -12,7 +12,9 @@ use crate::{ConfigManager, Error, FeatureFlagManager};
 ///
 /// The managers count as loaded from the start. Every call that loads, sets or removes entries calls their update
 /// listeners, on the calling thread and even when nothing changed by it. A load that fails calls none.
-#[derive(Debug)]
+///
+/// Clones share the same flags and configs.
+#[derive(Debug, Clone)]
 pub struct InMemory {
     flags: FeatureFlagManager,
     configs: ConfigManager,
@@ -41,7 +43,13 @@ impl InMemory {
         self.flags.clone()
     }
 
-    /// Replaces all flags with those of `json`, the content of a feature flag file. On an error the flags stay as they were.
+    /// Replaces all flags with those of `json`, the content of a feature flag file. On an error the flags stay as they
+    /// were.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Json`] if `json` is not valid JSON, or has an unpaired surrogate escape in a text that is read, and
+    /// [`Error::Format`] if it is not a valid Ageris file or exceeds Jackson's limits.
     pub fn load_feature_flags(&self, json: &str) -> Result<(), Error> {
         self.flags.load(json)?;
         self.flags_updated();
@@ -56,14 +64,22 @@ impl InMemory {
 
     /// Replaces all configs with those of `json`, the content of a config file. On an error the configs stay as they
     /// were.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`load_feature_flags`](Self::load_feature_flags), and [`Error::Format`] for a value that does not
+    /// fit the type registered for its config, or a number `serde_json` cannot hold as Java does.
     pub fn load_configs(&self, json: &str) -> Result<(), Error> {
         self.configs.load(json)?;
         self.configs_updated();
         Ok(())
     }
 
-    /// Sets the config `key` to `value` for every context, keeping the other configs. Fails if `key` is registered
-    /// with another type than `T`.
+    /// Sets the config `key` to `value` for every context, keeping the other configs.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AlreadyRegistered`] if `key` is registered with another type than `T`.
     pub fn set_config<T: Send + Sync + 'static>(
         &self,
         key: impl Into<String>,

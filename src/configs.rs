@@ -149,8 +149,8 @@ fn read_value(
             return Ok(Arc::new(Value::Null));
         }
         return Err(match position {
-            Position::Entry => "An entry needs a \"value\"".to_owned(),
-            Position::Rule => "A rule needs a \"value\"".to_owned(),
+            Position::Entry => "an entry needs a \"value\"".to_owned(),
+            Position::Rule => "a rule needs a \"value\"".to_owned(),
         });
     }
     let text = numbers::normalized(raw.get())?;
@@ -199,7 +199,8 @@ impl Default for Shared {
 /// }
 ///
 /// let memory = InMemory::new();
-/// let configs = memory.configs().register::<RateLimits>("com.example.RateLimits")?;
+/// let configs = memory.configs();
+/// configs.register::<RateLimits>("com.example.RateLimits")?;
 /// memory.load_configs(r#"{ "configs": { "com.example.RateLimits": { "value": { "per_second": 10 } } } }"#)?;
 ///
 /// assert_eq!(configs.get::<RateLimits>("com.example.RateLimits", &Context::new())?.per_second, 10);
@@ -221,11 +222,15 @@ impl fmt::Debug for ConfigManager {
 
 impl ConfigManager {
     /// Reads the config `key` into `T` from the next load on. Registering a name again with the same type changes
-    /// nothing; with another type it fails with [`Error::AlreadyRegistered`].
+    /// nothing. It returns the manager, so that calls can be chained.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::AlreadyRegistered`] if the name is registered with another type.
     pub fn register<T: DeserializeOwned + Send + Sync + 'static>(
-        self,
+        &self,
         key: impl Into<String>,
-    ) -> Result<Self, Error> {
+    ) -> Result<&Self, Error> {
         let key = key.into();
         {
             let mut registry = self.registry();
@@ -249,9 +254,18 @@ impl ConfigManager {
 
     /// The value of the config `key` for `context`.
     ///
-    /// Fails with [`Error::WrongType`] if the config holds another type than `T`, and with [`Error::NotFound`] if no
-    /// such config was loaded. A JSON config ([`serde_json::Value`]) that was not loaded answers an empty object, as in
-    /// Ageris for Java.
+    /// A JSON config ([`serde_json::Value`]) that was not loaded answers an empty object, as in Ageris for Java.
+    ///
+    /// # Errors
+    ///
+    /// - [`Error::WrongType`] if the config holds another type than `T`, or if it was not loaded and its name is
+    ///   registered with another type.
+    /// - [`Error::NotFound`] if no such config was loaded, or if the file writes it as `null`; that holds for a
+    ///   [`serde_json::Value`] too, which answers an empty object only for a name the file does not define.
+    ///
+    /// `.unwrap_or_default()` on the result gives `T::default()` for these errors alike, `WrongType` included, which
+    /// hides a mistake in the code, and it allocates a new object on each call. To replace only a missing config,
+    /// match on `Err(Error::NotFound(_))`.
     pub fn get<T: Send + Sync + 'static>(
         &self,
         key: &str,
@@ -277,6 +291,10 @@ impl ConfigManager {
     /// Where Ageris for Java answers `NOT_FOUND` with a new instance from the no-argument constructor, for a typed
     /// config that is missing or holds another class, this fails as `get` does, with [`Error::NotFound`] or
     /// [`Error::WrongType`]. A config the file writes as `null`, on which Java throws, fails with `Error::NotFound`.
+    ///
+    /// # Errors
+    ///
+    /// The errors of [`get`](Self::get): [`Error::WrongType`] and [`Error::NotFound`].
     pub fn evaluate<T: Send + Sync + 'static>(
         &self,
         key: &str,

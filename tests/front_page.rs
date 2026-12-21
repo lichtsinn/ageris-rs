@@ -45,9 +45,9 @@ fn links_lead_to_a_heading_or_a_file() {
         .collect();
     let targets = targets(&prose);
     for known in [
-        "logo/ageris-logo-tagline-dark.svg",
-        "logo/ageris-logo-tagline-light.svg",
-        "examples/quickstart.rs",
+        "https://raw.githubusercontent.com/lichtsinn/ageris-rs/main/logo/ageris-logo-tagline-dark.svg",
+        "https://raw.githubusercontent.com/lichtsinn/ageris-rs/main/logo/ageris-logo-tagline-light.svg",
+        "https://github.com/lichtsinn/ageris-rs/blob/main/examples/quickstart.rs",
     ] {
         assert!(targets.contains(&known), "no link to {known}");
     }
@@ -57,11 +57,31 @@ fn links_lead_to_a_heading_or_a_file() {
                 anchors.iter().any(|anchor| anchor == name),
                 "no heading for #{name}"
             );
-        } else if !target.starts_with("https://") {
-            let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(target);
-            assert!(path.is_file(), "no file {target}");
+        } else {
+            // Rustdoc and crates.io show the README away from the repository, so a relative path leads nowhere.
+            assert!(target.starts_with("https://"), "{target} is not absolute");
+            if let Some(file) = in_repository(target) {
+                let path = Path::new(env!("CARGO_MANIFEST_DIR")).join(file);
+                assert!(path.is_file(), "no file {file}");
+            }
         }
     }
+}
+
+/// The path inside this repository that an absolute link names, if it names one.
+fn in_repository(target: &str) -> Option<&str> {
+    [
+        "https://github.com/lichtsinn/ageris-rs/blob/main/",
+        "https://raw.githubusercontent.com/lichtsinn/ageris-rs/main/",
+    ]
+    .iter()
+    .find_map(|prefix| target.strip_prefix(prefix))
+}
+
+#[test]
+fn docs_rs_builds_every_feature() {
+    let manifest = include_str!("../Cargo.toml");
+    assert!(manifest.contains("[package.metadata.docs.rs]\nall-features = true"));
 }
 
 #[test]

@@ -3,11 +3,13 @@
 
 //! Reading files from disk, with the bytes turned into text as Java does it.
 
+use std::collections::HashSet;
 use std::fs;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 use ageris::testing::InMemory;
-use ageris::{Context, Error, Fetcher, FileFetcher};
+use ageris::{Ageris, Context, Error, Fetcher, FileFetcher};
 
 /// An empty directory of the test `name`.
 fn directory(name: &str) -> PathBuf {
@@ -50,7 +52,7 @@ fn missing_file_is_an_error_naming_the_path() {
     let refused = FileFetcher::new(base).fetch("flags.json").unwrap_err();
 
     assert!(matches!(refused, Error::Fetch(_)));
-    let expected = format!("Cannot read {}: ", path.display());
+    let expected = format!("cannot read {}: ", path.display());
     assert!(refused.to_string().starts_with(&expected), "{refused}");
 }
 
@@ -99,4 +101,34 @@ fn reads_through_a_switched_symlink() {
     fs::rename(base.join("..data_tmp"), base.join("..data")).unwrap();
 
     assert_eq!(fetcher.fetch("flags.json").unwrap(), "..v2");
+}
+
+/// Answers the name of the file it is asked for.
+struct Echo;
+
+impl Fetcher for Echo {
+    fn fetch(&self, file: &str) -> Result<String, Error> {
+        Ok(file.to_owned())
+    }
+}
+
+#[test]
+fn boxed_and_shared_fetchers_are_fetchers() {
+    fn fetched(fetcher: impl Fetcher) -> Result<String, Error> {
+        fetcher.fetch("a.json")
+    }
+    let boxed: Box<dyn Fetcher> = Box::new(Echo);
+    let shared: Arc<dyn Fetcher> = Arc::new(Echo);
+    assert_eq!(fetched(boxed), Ok("a.json".to_owned()));
+    assert_eq!(fetched(Arc::clone(&shared)), Ok("a.json".to_owned()));
+    assert_eq!(fetched(Arc::new(Echo)), Ok("a.json".to_owned()));
+    assert!(Ageris::builder().fetcher(shared).build().is_ok());
+}
+
+#[test]
+fn file_fetchers_of_one_directory_are_equal() {
+    assert_eq!(FileFetcher::new("config"), FileFetcher::new("config"));
+    assert_ne!(FileFetcher::new("config"), FileFetcher::new("other"));
+    let set = HashSet::from([FileFetcher::new("config"), FileFetcher::new("config")]);
+    assert_eq!(set.len(), 1);
 }

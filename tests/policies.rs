@@ -66,10 +66,8 @@ fn file(entry: &str) -> String {
 #[test]
 fn policy_uses_the_service_the_caller_passes() {
     let memory = InMemory::new();
-    let configs = memory
-        .configs()
-        .register::<DiscountPolicy>(DISCOUNT)
-        .unwrap();
+    let configs = memory.configs();
+    configs.register::<DiscountPolicy>(DISCOUNT).unwrap();
     memory
         .load_configs(&file(
             r#"{ "value": { "percent": 25 }, "modifiers": { "type": "environment", "contexts": { "qa": { "value": { "percent": 50 } } } } }"#,
@@ -95,10 +93,8 @@ fn file_cannot_supply_the_service() {
 
     // serde ignores the field: the service is still the one the caller passes.
     let memory = InMemory::new();
-    let configs = memory
-        .configs()
-        .register::<DiscountPolicy>(DISCOUNT)
-        .unwrap();
+    let configs = memory.configs();
+    configs.register::<DiscountPolicy>(DISCOUNT).unwrap();
     memory.load_configs(&content).unwrap();
     let policy = configs
         .get::<DiscountPolicy>(DISCOUNT, &Context::new())
@@ -122,10 +118,8 @@ fn file_cannot_supply_the_service() {
 #[test]
 fn policy_takes_a_value_a_supplier_and_a_factory() {
     let memory = InMemory::new();
-    let configs = memory
-        .configs()
-        .register::<FactoryPolicy>("factory")
-        .unwrap();
+    let configs = memory.configs();
+    configs.register::<FactoryPolicy>("factory").unwrap();
     memory
         .load_configs(r#"{ "configs": { "factory": { "value": { "basePrice": 40 } } } }"#)
         .unwrap();

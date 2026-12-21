@@ -23,8 +23,11 @@ fn load(json: &str) -> Result<usize, Error> {
 fn refused_file(json: &str, expected: &str) {
     match load(json) {
         Err(Error::Format(message)) => {
+            let problem = message
+                .strip_prefix("cannot read enable-checkout: ")
+                .unwrap_or_else(|| panic!("{message}"));
             assert!(
-                message.starts_with("Cannot read enable-checkout: "),
+                !problem.starts_with(char::is_uppercase) && !problem.ends_with('.'),
                 "{message}"
             );
             assert!(!message.contains('\n'), "one line: {message}");
@@ -52,23 +55,23 @@ fn refused_rule(rule: &str, expected: &str) {
 fn malformed_rules_are_refused_with_the_name_of_the_entry() {
     refused(
         r#""rules": [ { "startsWith": "eu-", "value": true } ]"#,
-        r#"Unknown key "startsWith" in a rule"#,
+        r#"unknown key "startsWith" in a rule"#,
     );
     refused(
         r#""rules": [ { "value": true } ]"#,
-        "Rule 1 for user has no match",
+        "rule 1 for user has no match",
     );
     refused(
         r#""rules": [ { "percent": 10, "value": true }, { "value": true } ]"#,
-        "Rule 2 for user has no match",
+        "rule 2 for user has no match",
     );
     refused(
         r#""rules": [ { "percent": 10 } ]"#,
-        r#"A rule needs a "value""#,
+        r#"a rule needs a "value""#,
     );
     refused(
         r#""rules": [ { "percent": 10, "value": null } ]"#,
-        r#"A rule needs a "value""#,
+        r#"a rule needs a "value""#,
     );
     refused(
         r#""rules": [ { "percent": 150, "value": true } ]"#,
@@ -90,7 +93,7 @@ fn malformed_rules_are_refused_with_the_name_of_the_entry() {
         r#""rules": [ { "percent": "10", "value": true } ]"#,
         r#""percent" must be a number"#,
     );
-    refused(r#""rules": [ null ]"#, "Rule 1 for user is null");
+    refused(r#""rules": [ null ]"#, "rule 1 for user is null");
 }
 
 #[test]
@@ -118,7 +121,7 @@ fn decimals_are_counted_as_written() {
 #[test]
 fn modifiers_need_contexts_or_rules() {
     let expected =
-        r#"Configuration modifiers of type user need "contexts" or at least one rule in "rules""#;
+        r#"configuration modifiers of type user need "contexts" or at least one rule in "rules""#;
     refused(r#""rules": []"#, expected);
     refused(r#""contexts": null"#, expected);
     refused(r#""contexts": null, "rules": null"#, expected);
@@ -136,23 +139,23 @@ fn misspelled_rules_key_is_not_blamed_on_the_contexts_alone() {
 fn same_key_twice_in_a_rule_is_refused() {
     refused(
         r#""rules": [ { "percent": 0, "percent": 100, "value": true } ]"#,
-        r#"Key "percent" appears twice in a rule"#,
+        r#"key "percent" appears twice in a rule"#,
     );
     refused(
         r#""rules": [ { "in": ["anna"], "value": true, "value": false } ]"#,
-        r#"Key "value" appears twice in a rule"#,
+        r#"key "value" appears twice in a rule"#,
     );
     refused(
         r#""rules": [ { "percent": 5, "value": true }, { "in": ["a"], "in": ["b"], "value": true } ]"#,
-        r#"Key "in" appears twice in a rule"#,
+        r#"key "in" appears twice in a rule"#,
     );
     refused(
         r#""contexts": { "joe": { "value": true, "modifiers": { "type": "plan", "rules": [ { "percent": 1, "percent": 2, "value": true } ] } } }"#,
-        r#"Key "percent" appears twice in a rule"#,
+        r#"key "percent" appears twice in a rule"#,
     );
     refused(
         r#""rules": [ { "percent": 5, "value": true, "modifiers": { "type": "plan", "rules": [ { "in": ["pro"], "value": true, "comment": "one", "comment": "two" } ] } } ]"#,
-        r#"Key "comment" appears twice in a rule"#,
+        r#"key "comment" appears twice in a rule"#,
     );
 }
 
@@ -160,19 +163,19 @@ fn same_key_twice_in_a_rule_is_refused() {
 fn same_key_twice_in_an_entry_or_in_modifiers_is_refused() {
     refused_file(
         r#"{ "feature-flags": { "enable-checkout": { "value": false, "value": true } } }"#,
-        r#"Key "value" appears twice in an entry"#,
+        r#"key "value" appears twice in an entry"#,
     );
     refused_file(
         r#"{ "feature-flags": { "enable-checkout": { "value": false, "modifiers": { "type": "user", "type": "plan", "contexts": { } } } } }"#,
-        r#"Key "type" appears twice in modifiers"#,
+        r#"key "type" appears twice in modifiers"#,
     );
     refused_file(
         r#"{ "feature-flags": { "enable-checkout": { "value": false, "modifiers": { "type": "user", "contexts": { "joe": { "value": true, "value": false } } } } } }"#,
-        r#"Key "value" appears twice in an entry"#,
+        r#"key "value" appears twice in an entry"#,
     );
     refused(
         r#""rules": [ { "percent": 5, "value": true } ], "rules": [ ]"#,
-        r#"Key "rules" appears twice in modifiers"#,
+        r#"key "rules" appears twice in modifiers"#,
     );
 }
 
@@ -180,11 +183,11 @@ fn same_key_twice_in_an_entry_or_in_modifiers_is_refused() {
 fn same_name_twice_is_refused() {
     refused_file(
         r#"{ "feature-flags": { "enable-checkout": { "value": false }, "enable-checkout": { "value": true } } }"#,
-        r#"Name "enable-checkout" appears twice"#,
+        r#"name "enable-checkout" appears twice"#,
     );
     refused_file(
         r#"{ "feature-flags": { "enable-checkout": { "value": false, "modifiers": { "type": "user", "contexts": { "joe": { "value": true }, "joe": { "value": false } } } } } }"#,
-        r#"Name "joe" appears twice in contexts"#,
+        r#"name "joe" appears twice in contexts"#,
     );
 }
 
@@ -195,7 +198,7 @@ fn same_root_field_twice_is_refused() {
             r#"{ "feature-flags": { "one": { "value": true } }, "feature-flags": { "two": { "value": true } } }"#
         ),
         Err(Error::Format(
-            "Root field feature-flags appears twice".to_owned()
+            "root field feature-flags appears twice".to_owned()
         ))
     );
 }
@@ -284,11 +287,11 @@ fn malformed_rules_of_rule_test_are_refused() {
     refused_rule(r#"{ "in": ["anna"], "value": null }"#, "value");
     refused_rule(
         r#"{ "startsWith": "eu-", "value": true }"#,
-        r#"Unknown key "startsWith" in a rule"#,
+        r#"unknown key "startsWith" in a rule"#,
     );
     refused_rule(
         r#"{ "percnt": 10, "value": true }"#,
-        r#"Unknown key "percnt" in a rule"#,
+        r#"unknown key "percnt" in a rule"#,
     );
 }
 
@@ -316,20 +319,20 @@ fn shapes_java_refuses_are_refused() {
     );
     refused(
         r#""contexts": {}, "x": 1"#,
-        r#"Unknown key "x" in modifiers"#,
+        r#"unknown key "x" in modifiers"#,
     );
     let entry = |body: &str| format!(r#"{{ "feature-flags": {{ "enable-checkout": {body} }} }}"#);
-    refused_file(&entry("true"), "An entry must be an object");
-    refused_file(&entry(r#""""#), "An entry must be an object");
-    refused_file(&entry("[]"), "An entry must be an object");
-    refused_file(&entry("{ }"), r#"An entry needs a "value""#);
+    refused_file(&entry("true"), "an entry must be an object");
+    refused_file(&entry(r#""""#), "an entry must be an object");
+    refused_file(&entry("[]"), "an entry must be an object");
+    refused_file(&entry("{ }"), r#"an entry needs a "value""#);
     refused_file(
         &entry(r#"{ "value": null }"#),
-        r#"An entry needs a "value""#,
+        r#"an entry needs a "value""#,
     );
     refused_file(
         &entry(r#"{ "value": true, "x": 1 }"#),
-        r#"Unknown key "x" in an entry"#,
+        r#"unknown key "x" in an entry"#,
     );
     refused_file(
         &entry(r#"{ "value": true, "modifiers": "" }"#),
@@ -337,22 +340,22 @@ fn shapes_java_refuses_are_refused() {
     );
     refused_file(
         &entry(r#"{ "value": true, "modifiers": { "contexts": {} } }"#),
-        r#"Configuration modifiers require a "type""#,
+        r#"configuration modifiers require a "type""#,
     );
     refused_file(
         &entry(r#"{ "value": true, "modifiers": { "type": null, "contexts": {} } }"#),
-        r#"Configuration modifiers require a "type""#,
+        r#"configuration modifiers require a "type""#,
     );
     refused_file(
         &entry(r#"{ "value": true, "modifiers": { "type": ["x"], "contexts": {} } }"#),
-        r#"Configuration modifiers require a "type""#,
+        r#"configuration modifiers require a "type""#,
     );
 }
 
 /// Content that is no Ageris file at all is refused as a whole, never with a panic.
 #[test]
 fn content_that_is_no_ageris_file_is_refused() {
-    let missing = Err(Error::Format("Missing root field feature-flags".to_owned()));
+    let missing = Err(Error::Format("missing root field feature-flags".to_owned()));
     assert_eq!(load(""), missing);
     assert_eq!(load("  \n "), missing);
     assert_eq!(load("5"), missing);

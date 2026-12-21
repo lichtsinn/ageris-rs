@@ -3,7 +3,7 @@ members = ["."]
 
 [package]
 name = "ageris"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
@@ -13,6 +13,9 @@ description = "Feature flags evaluated locally from Ageris JSON files, with the 
 keywords = ["feature-flags", "configuration", "toggles"]
 categories = ["config"]
 publish = false
+
+[package.metadata.docs.rs]
+all-features = true
 
 [features]
 http = ["dep:ureq", "dep:rustls"]

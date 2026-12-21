@@ -8,7 +8,7 @@
 #[non_exhaustive]
 pub enum Error {
     /// The content is not valid JSON.
-    #[error("Not valid JSON: {0}")]
+    #[error("not valid JSON: {0}")]
     Json(String),
     /// The content is JSON, but not a valid Ageris file.
     #[error("{0}")]
@@ -17,11 +17,15 @@ pub enum Error {
     #[error("{0}")]
     Fetch(String),
     /// A refresh failed; the manager keeps what it loaded before.
-    #[error("Cannot load {file}: {cause}")]
+    ///
+    /// The text names only the file. The cause is the [`source`](std::error::Error::source), which gives it as a
+    /// `Box<Error>`; matching on this variant and reading `cause` is simpler. The loader's log line has both.
+    #[error("cannot load {file}")]
     Load {
         /// The name of the file.
         file: String,
         /// Why it could not be fetched or read.
+        #[source]
         cause: Box<Error>,
     },
     /// A builder refused its settings.
@@ -34,10 +38,10 @@ pub enum Error {
     #[error("{0}")]
     Timeout(String),
     /// No config of this name was loaded, or the file wrote it as `null`.
-    #[error("No config named {0}")]
+    #[error("no config named {0}")]
     NotFound(String),
     /// The config holds a value of another type than the one asked for.
-    #[error("Config {key} holds {held}, not {requested}")]
+    #[error("config {key} holds {held}, not {requested}")]
     WrongType {
         /// The name of the config.
         key: String,
@@ -47,7 +51,7 @@ pub enum Error {
         held: &'static str,
     },
     /// The name is already registered with another type.
-    #[error("Config {key} is registered as {registered}, not {requested}")]
+    #[error("config {key} is registered as {registered}, not {requested}")]
     AlreadyRegistered {
         /// The name of the config.
         key: String,

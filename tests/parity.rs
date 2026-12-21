@@ -44,14 +44,14 @@ fn flag_values_are_coerced_as_jackson_does() {
 fn flag_values_jackson_refuses_are_refused() {
     for value in [r#""tRUE""#, r#""1""#, "1.0", "[true]", "{}"] {
         assert!(
-            matches!(with_value(value), Err(Error::Format(ref m)) if m.starts_with("Cannot read f: ") && m.contains("must be true or false")),
+            matches!(with_value(value), Err(Error::Format(ref m)) if m.starts_with("cannot read f: ") && m.contains("must be true or false")),
             "{value}: {:?}",
             with_value(value)
         );
     }
     for value in [r#""""#, r#""null""#] {
         assert!(
-            matches!(with_value(value), Err(Error::Format(ref m)) if m.contains(r#"An entry needs a "value""#)),
+            matches!(with_value(value), Err(Error::Format(ref m)) if m.contains(r#"an entry needs a "value""#)),
             "{value}"
         );
     }
@@ -69,7 +69,7 @@ fn rule_values_are_coerced_too() {
     assert!(rule("1").unwrap().is_active("f", &anna));
     assert!(!rule("0").unwrap().is_active("f", &anna));
     assert!(
-        matches!(rule(r#""""#), Err(Error::Format(ref m)) if m.contains(r#"A rule needs a "value""#))
+        matches!(rule(r#""""#), Err(Error::Format(ref m)) if m.contains(r#"a rule needs a "value""#))
     );
     assert!(
         matches!(rule("1.0"), Err(Error::Format(ref m)) if m.contains("must be true or false"))
@@ -166,7 +166,7 @@ fn one_level_deeper_than_jackson_allows_is_refused() {
     assert_eq!(
         load(&nested(333)).map(|_| ()),
         Err(Error::Format(
-            "Document nesting depth (1001) exceeds the maximum allowed (1000)".to_owned()
+            "document nesting depth (1001) exceeds the maximum allowed (1000)".to_owned()
         ))
     );
 }
@@ -249,7 +249,7 @@ fn unpaired_surrogate_is_refused_as_json_in_every_text_rust_reads() {
         modifiers(r#""type": "user", "contexts": { "a\ud83db": { "value": true } }"#),
     ] {
         assert!(
-            matches!(result, Err(Error::Json(ref message)) if message.starts_with("Cannot read f: ") && message.contains("escape")),
+            matches!(result, Err(Error::Json(ref message)) if message.starts_with("cannot read f: ") && message.contains("escape")),
             "{result:?}"
         );
     }

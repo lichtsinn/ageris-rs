@@ -5,8 +5,10 @@
 
 use std::sync::{Mutex, Once};
 use std::thread::{self, ThreadId};
+use std::time::Duration;
 
 use ageris::testing::InMemory;
+use ageris::{Ageris, Error, Fetcher};
 use log::{Level, LevelFilter, Log, Metadata, Record};
 
 /// Keeps the warnings of every thread, so each test can read its own.
@@ -37,12 +39,16 @@ static CAPTURED: Captured = Captured {
 };
 static INSTALL: Once = Once::new();
 
-/// The warnings logged on this thread while `json` was loaded.
-fn warnings(json: &str) -> Vec<String> {
+fn install() {
     INSTALL.call_once(|| {
         log::set_logger(&CAPTURED).unwrap();
         log::set_max_level(LevelFilter::Warn);
     });
+}
+
+/// The warnings logged on this thread while `json` was loaded.
+fn warnings(json: &str) -> Vec<String> {
+    install();
     let me = thread::current().id();
     CAPTURED
         .records
@@ -62,6 +68,31 @@ fn warnings(json: &str) -> Vec<String> {
             message.clone()
         })
         .collect()
+}
+
+struct Gone;
+
+impl Fetcher for Gone {
+    fn fetch(&self, _: &str) -> Result<String, Error> {
+        Err(Error::Fetch("gone".to_owned()))
+    }
+}
+
+#[test]
+fn a_failed_refresh_is_logged_on_one_line_with_its_cause() {
+    install();
+    let ageris = Ageris::builder().fetcher(Gone).build().unwrap();
+    ageris.feature_flags("logged.json");
+    let loader = ageris.start().unwrap();
+    loader.await_first_attempt(Duration::from_secs(10)).unwrap();
+
+    let records = CAPTURED.records.lock().unwrap();
+    let logged: Vec<_> = records
+        .iter()
+        .filter(|(_, _, message)| message.contains("logged.json"))
+        .map(|(_, target, message)| (target.as_str(), message.as_str()))
+        .collect();
+    assert_eq!(logged, [("ageris", "cannot load logged.json: gone")]);
 }
 
 #[test]

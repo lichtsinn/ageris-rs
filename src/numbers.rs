@@ -56,10 +56,10 @@ fn check(token: &str) -> Result<bool, String> {
             token.parse::<u64>().is_ok()
         };
         if !fits {
-            return Err(format!("Number {token} does not fit in 64 bits"));
+            return Err(format!("number {token} does not fit in 64 bits"));
         }
     } else if token.parse::<f64>().is_ok_and(f64::is_infinite) {
-        return Err(format!("Number {token} is out of range of a double"));
+        return Err(format!("number {token} is out of range of a double"));
     }
     Ok(false)
 }
@@ -112,11 +112,11 @@ mod tests {
     fn numbers_beyond_a_double_are_refused() {
         assert_eq!(
             normalized("1e400"),
-            Err("Number 1e400 is out of range of a double".to_owned())
+            Err("number 1e400 is out of range of a double".to_owned())
         );
         assert_eq!(
             normalized("[1,-1e400]"),
-            Err("Number -1e400 is out of range of a double".to_owned())
+            Err("number -1e400 is out of range of a double".to_owned())
         );
     }
 
@@ -124,11 +124,11 @@ mod tests {
     fn integers_beyond_64_bits_are_refused() {
         assert_eq!(
             normalized("18446744073709551616"),
-            Err("Number 18446744073709551616 does not fit in 64 bits".to_owned())
+            Err("number 18446744073709551616 does not fit in 64 bits".to_owned())
         );
         assert_eq!(
             normalized("{\"a\":-9223372036854775809}"),
-            Err("Number -9223372036854775809 does not fit in 64 bits".to_owned())
+            Err("number -9223372036854775809 does not fit in 64 bits".to_owned())
         );
     }
 

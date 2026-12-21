@@ -1,8 +1,8 @@
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="logo/ageris-logo-tagline-dark.svg">
-    <source media="(prefers-color-scheme: light)" srcset="logo/ageris-logo-tagline-light.svg">
-    <img alt="Ageris: feature flags, configuration, policies for Rust" src="logo/ageris-logo-tagline-light.svg" width="520">
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/lichtsinn/ageris-rs/main/logo/ageris-logo-tagline-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/lichtsinn/ageris-rs/main/logo/ageris-logo-tagline-light.svg">
+    <img alt="Ageris: feature flags, configuration, policies for Rust" src="https://raw.githubusercontent.com/lichtsinn/ageris-rs/main/logo/ageris-logo-tagline-light.svg" width="520">
   </picture>
 </p>
 
@@ -11,10 +11,10 @@ from the JSON files of [Ageris](https://github.com/lichtsinn/ageris), with the s
 
 [![CI](https://github.com/lichtsinn/ageris-rs/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/lichtsinn/ageris-rs/actions/workflows/ci.yml)
 [![MSRV 1.85](https://img.shields.io/badge/MSRV-1.85-blue)](#requirements)
-[![License Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](./LICENSE)
+[![License Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](https://github.com/lichtsinn/ageris-rs/blob/main/LICENSE)
 
 It is a Rust port of Ageris, which continues Merci, originally developed at Medallia, Inc. and released under the Apache
-License 2.0. It is not affiliated with or endorsed by Medallia. See [NOTICE](./NOTICE).
+License 2.0. It is not affiliated with or endorsed by Medallia. See [NOTICE](https://github.com/lichtsinn/ageris-rs/blob/main/NOTICE).
 
 ## Features
 
@@ -58,7 +58,7 @@ ageris = { git = "https://github.com/lichtsinn/ageris-rs", features = ["http"] }
 
 ## Quick start
 
-[`examples/quickstart.rs`](examples/quickstart.rs) is a whole program with a flag file and a config file. Run it with
+[`examples/quickstart.rs`](https://github.com/lichtsinn/ageris-rs/blob/main/examples/quickstart.rs) is a whole program with a flag file and a config file. Run it with
 `cargo run --example quickstart`. This is its core:
 
 ```rust,no_run
@@ -150,7 +150,8 @@ struct RateLimits {
 }
 
 let memory = InMemory::new();
-let configs = memory.configs().register::<RateLimits>("com.example.RateLimits")?;
+let configs = memory.configs();
+configs.register::<RateLimits>("com.example.RateLimits")?;
 memory.load_configs(r#"{
   "configs": {
     "com.example.RateLimits": {
@@ -175,9 +176,33 @@ text, so one file serves both languages. Registering a name again with the same 
 it fails with `Error::AlreadyRegistered`.
 
 `get` fails with `Error::WrongType` when the entry holds another type, and with `Error::NotFound` when the file does not
-define it. Java answers a new object from the class's no-argument constructor instead; `.unwrap_or_default()` gives
-`T::default()` the same way. A JSON entry the file does not define answers an empty object, as in Java. An entry written as `null` answers `Error::NotFound`, typed or JSON (not an empty object); Java fails on it with a
-`NullPointerException`.
+define it. Java answers a new object from the class's no-argument constructor instead. A JSON entry the file does not
+define answers an empty object, as in Java. An entry written as `null` answers `Error::NotFound`, typed or JSON (not an
+empty object); Java fails on it with a `NullPointerException`.
+
+`.unwrap_or_default()` gives `T::default()` instead, but it swallows every error: `Error::WrongType` too, which hides a
+mistake in the code. It also allocates a new object on each call. To replace only a missing entry, match on
+`Error::NotFound`:
+
+```rust
+use std::sync::Arc;
+use ageris::testing::InMemory;
+use ageris::{Context, Error};
+use serde::Deserialize;
+
+#[derive(Default, Deserialize)]
+struct RateLimits {
+    per_second: u32,
+}
+
+let configs = InMemory::new().configs();
+let limits = match configs.get::<RateLimits>("com.example.RateLimits", &Context::new()) {
+    Err(Error::NotFound(_)) => Arc::new(RateLimits::default()),
+    other => other?,
+};
+assert_eq!(limits.per_second, 0);
+# Ok::<(), ageris::Error>(())
+```
 
 What Ageris hands out never changes. A new load builds new objects, and a caller holding an `Arc` keeps the version it
 got until it drops it; loading the same content again keeps the objects as they are. Keep config types free of interior
@@ -264,7 +289,8 @@ impl PricingService for FixedPrices {
 }
 
 let memory = InMemory::new();
-let configs = memory.configs().register::<DiscountPolicy>("com.example.DiscountPolicy")?;
+let configs = memory.configs();
+configs.register::<DiscountPolicy>("com.example.DiscountPolicy")?;
 memory.load_configs(r#"{ "configs": { "com.example.DiscountPolicy": { "value": { "percent": 25 } } } }"#)?;
 
 let policy = configs.get::<DiscountPolicy>("com.example.DiscountPolicy", &Context::new())?;
@@ -309,6 +335,7 @@ when the first attempt fails, on the first load, when a manager becomes stale, a
 a row are not reported again. When a file becomes good again with the content loaded last, only the status changes.
 
 ```rust,no_run
+# use std::error::Error as _;
 # use ageris::{Ageris, FileFetcher, Status};
 # let ageris = Ageris::builder().fetcher(FileFetcher::new("config/")).build()?;
 let flags = ageris.feature_flags("feature-flags.json");
@@ -316,6 +343,9 @@ flags.on_update(|update| println!("Loaded {:?}", update.names()));
 flags.on_status_change(|status| {
     if let Status::Stale { since, error } = status {
         eprintln!("Flags are stale since {since:?}: {error}");
+        if let Some(cause) = error.source() {
+            eprintln!("Caused by: {cause}");
+        }
     }
 });
 # Ok::<(), ageris::Error>(())
@@ -326,9 +356,14 @@ update stays applied.
 
 ### Shutting down
 
-`loader.shutdown()`, or dropping the loader, ends the refresh and waits for the thread. A refresh in progress is
-finished first. Managers answer from their last content afterwards. Called from a listener, it returns without waiting,
-and the thread ends after the listener.
+`loader.shutdown()` ends the refresh and waits for the thread. A refresh in progress is finished first, so it waits for
+as long as the fetcher and the listeners take. Called from a listener, it returns without waiting, and the thread ends
+after the listener.
+
+Dropping the loader ends the refresh too, but does not wait: a refresh in progress is finished, and may still update
+the managers and call their listeners after the drop has returned, but no other one starts. In async code, drop the
+loader, or call `shutdown()` where blocking is allowed, for example in `spawn_blocking`. Managers answer from their last
+content afterwards.
 
 ### Reading the files over HTTP
 
@@ -373,7 +408,8 @@ those.
 ### Reading the files from elsewhere
 
 Implement `Fetcher`, a trait with one method that answers the content of a file. It runs on the loader's thread, so give
-up after a time of your own.
+up after a time of your own. A `Box<dyn Fetcher>` or an `Arc<dyn Fetcher>` is a `Fetcher` too, so a program can choose
+between `FileFetcher` and `HttpFetcher` at run time.
 
 ## Parity with Ageris for Java
 

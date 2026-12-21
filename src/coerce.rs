@@ -29,7 +29,7 @@ pub(crate) fn flag_value(raw: &RawValue) -> Result<Coerced<bool>, ValueProblem> 
     let written = raw.get();
     let refused = || {
         ValueProblem::Refused(format!(
-            "The value of a feature flag must be true or false, but was {written}"
+            "the value of a feature flag must be true or false, but was {written}"
         ))
     };
     match written.as_bytes().first() {
@@ -270,7 +270,7 @@ mod tests {
             assert_eq!(
                 value(json),
                 Err(ValueProblem::Refused(format!(
-                    "The value of a feature flag must be true or false, but was {json}"
+                    "the value of a feature flag must be true or false, but was {json}"
                 ))),
                 "{json}"
             );

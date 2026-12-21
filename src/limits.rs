@@ -31,7 +31,7 @@ pub(crate) fn check(content: &str) -> Result<usize, Error> {
             b'{' | b'[' => {
                 open.push(byte == b'{');
                 if open.len() > MAX_DEPTH {
-                    return Err(exceeds("Document nesting depth", open.len(), MAX_DEPTH));
+                    return Err(exceeds("document nesting depth", open.len(), MAX_DEPTH));
                 }
                 deepest = deepest.max(open.len());
                 expect_key = byte == b'{';
@@ -54,9 +54,9 @@ pub(crate) fn check(content: &str) -> Result<usize, Error> {
             b'"' => {
                 let (units, end) = string_units(bytes, position + 1);
                 let (what, limit) = if expect_key {
-                    ("Name length", MAX_NAME_UNITS)
+                    ("name length", MAX_NAME_UNITS)
                 } else {
-                    ("String value length", MAX_STRING_UNITS)
+                    ("string value length", MAX_STRING_UNITS)
                 };
                 if units > limit {
                     return Err(exceeds(what, units, limit));
@@ -77,7 +77,7 @@ pub(crate) fn check(content: &str) -> Result<usize, Error> {
                     .filter(|b| b.is_ascii_digit())
                     .count();
                 if digits > MAX_NUMBER_DIGITS {
-                    return Err(exceeds("Number value length", digits, MAX_NUMBER_DIGITS));
+                    return Err(exceeds("number value length", digits, MAX_NUMBER_DIGITS));
                 }
                 position = end;
                 if open.is_empty() {
@@ -169,7 +169,7 @@ mod tests {
         assert_eq!(check(&nested_lists(1000)), Ok(1000));
         assert_eq!(
             refused(&nested_lists(1001)),
-            "Document nesting depth (1001) exceeds the maximum allowed (1000)"
+            "document nesting depth (1001) exceeds the maximum allowed (1000)"
         );
         assert_eq!(check("{}"), Ok(1));
         assert_eq!(check("5"), Ok(0));
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     fn numbers_up_to_a_thousand_digits() {
         let ones = |n: usize| "1".repeat(n);
-        let too_long = "Number value length (1001) exceeds the maximum allowed (1000)";
+        let too_long = "number value length (1001) exceeds the maximum allowed (1000)";
         assert!(check(&comment(&ones(1000))).is_ok());
         assert_eq!(refused(&comment(&ones(1001))), too_long);
         assert!(check(&comment(&format!("-{}", ones(1000)))).is_ok());
@@ -210,7 +210,7 @@ mod tests {
                 "\"{}\"",
                 "\\uD83D\\uDE00".repeat(10_000_001)
             ))),
-            "String value length (20000002) exceeds the maximum allowed (20000000)"
+            "string value length (20000002) exceeds the maximum allowed (20000000)"
         );
         // A character outside the basic plane, written as itself, is two units as well.
         assert_eq!(
@@ -218,7 +218,7 @@ mod tests {
                 "\"{}a\"",
                 "\u{1F600}".repeat(10_000_000)
             ))),
-            "String value length (20000001) exceeds the maximum allowed (20000000)"
+            "string value length (20000001) exceeds the maximum allowed (20000000)"
         );
         assert!(check(&comment(&format!("\"{}\"", "é".repeat(20_000_000)))).is_ok());
     }
@@ -237,7 +237,7 @@ mod tests {
                 "{{ \"{}\": 1 }}",
                 "\\uD83D\\uDE00".repeat(25_001)
             ))),
-            "Name length (50002) exceeds the maximum allowed (50000)"
+            "name length (50002) exceeds the maximum allowed (50000)"
         );
         // A long text as a value is no name.
         assert!(

@@ -23,9 +23,8 @@ fn main() -> Result<(), ageris::Error> {
 
     // Take the managers and register the config types before starting the loader.
     let flags = ageris.feature_flags("feature-flags.json");
-    let configs = ageris
-        .configs("configs.json")
-        .register::<RateLimits>("com.example.RateLimits")?;
+    let configs = ageris.configs("configs.json");
+    configs.register::<RateLimits>("com.example.RateLimits")?;
     flags.on_update(|update| println!("Loaded the flags {:?}", update.names()));
 
     // Keep the loader for as long as the files should be refreshed.
@@ -47,7 +46,7 @@ fn main() -> Result<(), ageris::Error> {
         println!("Requests per second for {who}: {}", limits.per_second);
     }
 
-    // Dropping the loader does the same.
+    // Dropping the loader ends the refresh too, but does not wait for its thread.
     loader.shutdown();
     Ok(())
 }

@@ -6,6 +6,7 @@
 //! Whether a manager has loaded, and the listeners that hear of it.
 
 use std::any::Any;
+use std::fmt;
 use std::mem;
 use std::panic::{self, AssertUnwindSafe};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -33,6 +34,19 @@ pub enum Status {
     },
 }
 
+/// A short text for logs and health checks: `not loaded`, `not loaded: {error}`, `loaded` or `stale: {error}`. When the
+/// error is a failed load, it names the file; its cause is the [`source`](std::error::Error::source) of the error.
+impl fmt::Display for Status {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Status::NotLoaded { error: None } => formatter.write_str("not loaded"),
+            Status::NotLoaded { error: Some(error) } => write!(formatter, "not loaded: {error}"),
+            Status::Loaded => formatter.write_str("loaded"),
+            Status::Stale { error, .. } => write!(formatter, "stale: {error}"),
+        }
+    }
+}
+
 impl Status {
     fn has_error(&self) -> bool {
         match self {
@@ -44,7 +58,7 @@ impl Status {
 }
 
 /// An update a manager has applied, as passed to the listeners added with `on_update`.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 #[non_exhaustive]
 pub struct Update {
     names: Vec<String>,
@@ -165,11 +179,12 @@ pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::HashSet;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::SystemTime;
 
-    use super::{Status, Watch, reportable};
+    use super::{Status, Update, Watch, reportable};
     use crate::Error;
 
     fn error(message: &str) -> Error {
@@ -201,6 +216,23 @@ mod tests {
         assert!(reportable(&Status::Loaded, &stale("a")));
         assert!(!reportable(&stale("a"), &stale("b")));
         assert!(reportable(&stale("a"), &Status::Loaded));
+    }
+
+    #[test]
+    fn status_displays_its_state_and_error() {
+        assert_eq!(Status::NotLoaded { error: None }.to_string(), "not loaded");
+        assert_eq!(not_loaded("a").to_string(), "not loaded: a");
+        assert_eq!(Status::Loaded.to_string(), "loaded");
+        assert_eq!(stale("a").to_string(), "stale: a");
+    }
+
+    #[test]
+    fn equal_updates_hash_alike() {
+        let update = Update {
+            names: vec!["a".to_owned()],
+        };
+        let same = update.clone();
+        assert_eq!(HashSet::from([update, same]).len(), 1);
     }
 
     #[test]

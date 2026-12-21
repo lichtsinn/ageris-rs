@@ -2,6 +2,34 @@
 
 All notable changes to this crate are listed here. The crate follows semantic versioning.
 
+## 0.1.1 (2026-12-20)
+
+Breaking changes:
+
+- `ConfigManager::register` borrows the manager and returns `Result<&Self, Error>`, so that helpers can take a
+  `&ConfigManager` and an error no longer consumes it. Calls still chain, but `let configs =
+  memory.configs().register::<T>("k")?;` no longer compiles. Write two statements:
+  `let configs = memory.configs(); configs.register::<T>("k")?;`.
+- `Context`: two contexts with the same values are equal, and hash alike, whatever order the values were set in.
+- Dropping the `Loader` signals its thread and no longer waits for it. A refresh in progress is finished, so it may
+  still update the managers and call their listeners after the drop returns. `Loader::shutdown` waits, as before.
+- The text of `Error::Load` no longer contains the cause; `source()` returns it, as a `Box<Error>`. The loader's log
+  line still has both.
+- The texts of `Error` start in lowercase and end without a period, as the Rust API guidelines ask. Parity with Java
+  covers answers, not message wording.
+
+Other changes:
+
+- `Fetcher` is implemented for `Box<F>` and `Arc<F>`, so a `Box<dyn Fetcher>` can be given to the builder.
+- `#[must_use]` on `Ageris` and `AgerisBuilder`; `Default` for `AgerisBuilder`.
+- `Context`: `insert`, `iter`, `FromIterator` and `Extend`; `Hash`.
+- The common traits: `Display` for `Status`, `Hash` for `Update` and `Evaluation`, `PartialEq`, `Eq` and `Hash` for
+  `FileFetcher`, and `Clone` for `testing::InMemory`.
+- Documentation: `# Errors` sections on every fallible function, examples for `FeatureFlagManager` and `Fetcher`, what
+  `.unwrap_or_default()` also swallows, and absolute links in the README so that rustdoc and crates.io show them.
+  docs.rs builds with all features.
+- `Cargo.toml` still has `publish = false`; publishing to crates.io is a separate step.
+
 ## 0.1.0 (2026-12-19)
 
 - Feature flags from the Ageris file format, with rules (`in`, `percent`), answered by

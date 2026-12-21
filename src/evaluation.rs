@@ -34,7 +34,7 @@ use std::fmt;
 /// | [`Reason::Match`], last step a rule with a bucket | reason `SPLIT` |
 /// | [`Reason::Match`], otherwise | reason `TARGETING_MATCH` |
 /// | [`steps`](Self::steps) | variant: the path of `kind=value` (named context) or `kind#index` (rule) steps, which names the node uniquely; flag metadata: the bucket |
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Evaluation<T> {
     value: T,
     reason: Reason,
@@ -276,6 +276,13 @@ mod tests {
             }
         );
         assert_eq!(step("user", "joe").matched_by(), MatchedBy::Context);
+    }
+
+    #[test]
+    fn equal_evaluations_hash_alike() {
+        let evaluation = Evaluation::new(true, Reason::Match, vec![step("user", "joe")]);
+        let same = evaluation.clone();
+        assert_eq!(std::collections::HashSet::from([evaluation, same]).len(), 1);
     }
 
     #[test]

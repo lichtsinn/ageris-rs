@@ -26,7 +26,7 @@ const LONGEST_TIMEOUT: Duration = Duration::from_secs(100 * 365 * 24 * 60 * 60);
 type Headers = Vec<(String, String)>;
 type HeaderSupplier = Box<dyn Fn() -> Result<Headers, Error> + Send + Sync>;
 
-/// Reads files over HTTP or HTTPS.
+/// Reads files over HTTP or HTTPS. It is there only with the feature `http`.
 ///
 /// Files are read as UTF-8, whatever the content type says. The `ETag` and `Last-Modified` of a file are sent back on
 /// the next refresh, so that a server can answer 304 Not Modified instead of sending the file again. Up to ten
@@ -64,7 +64,7 @@ struct Fetched {
     last_modified: Option<String>,
 }
 
-/// Settings of an [`HttpFetcher`].
+/// Settings of an [`HttpFetcher`]. It is there only with the feature `http`.
 #[must_use]
 pub struct HttpFetcherBuilder {
     template: Result<String, Error>,
@@ -91,7 +91,7 @@ impl HttpFetcher {
     fn request(&self, asked: &str) -> Result<(String, Response<Body>), Error> {
         let headers = (self.headers)().map_err(|error| {
             let url = shown(asked);
-            Error::Fetch(format!("Cannot get the headers for {url}: {error}"))
+            Error::Fetch(format!("cannot get the headers for {url}: {error}"))
         })?;
         let deadline = Instant::now().checked_add(self.request_timeout);
         let mut url = asked.to_owned();
@@ -135,7 +135,7 @@ impl HttpFetcher {
         let left = deadline.map(|deadline| deadline.saturating_duration_since(Instant::now()));
         if left.is_some_and(|left| left.is_zero()) {
             let url = shown(url);
-            return Err(Error::Fetch(format!("Cannot fetch {url}: timeout")));
+            return Err(Error::Fetch(format!("cannot fetch {url}: timeout")));
         }
         let mut request = self.agent.get(url).config().timeout_global(left).build();
         if let Some(fetched) = lock(&self.fetched).get(asked) {
@@ -269,14 +269,18 @@ impl HttpFetcherBuilder {
 
     /// The fetcher with these settings, or [`Error::Settings`] for a URL that is not a complete `http` or `https` one,
     /// a base URL with a query string, a template without `{file}`, or a timeout or size of zero.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Settings`], in the cases above.
     pub fn build(self) -> Result<HttpFetcher, Error> {
         let template = self.template?;
         let refused = |message: &str| Err(Error::Settings(message.to_owned()));
         if self.connect_timeout.is_zero() || self.request_timeout.is_zero() {
-            return refused("The timeouts of an HttpFetcher must be longer than zero");
+            return refused("the timeouts of an HttpFetcher must be longer than zero");
         }
         if self.max_body_bytes == 0 {
-            return refused("The largest body an HttpFetcher accepts must be larger than zero");
+            return refused("the largest body an HttpFetcher accepts must be larger than zero");
         }
         Ok(HttpFetcher {
             agent: agent(self.connect_timeout.min(LONGEST_TIMEOUT)),
@@ -311,7 +315,7 @@ fn template_below(base: &str) -> Result<String, Error> {
     if base.contains(['?', '#', '{', '}']) {
         let url = shown(base);
         return Err(Error::Settings(format!(
-            "The base URL {url} must have no query string, fragment or braces; a URL template can have a query string"
+            "the base URL {url} must have no query string, fragment or braces; a URL template can have a query string"
         )));
     }
     checked_template(&format!("{}/{FILE}", base.trim_end_matches('/')))
@@ -320,7 +324,7 @@ fn template_below(base: &str) -> Result<String, Error> {
 fn checked_template(template: &str) -> Result<String, Error> {
     let refused = |problem: &str| {
         let url = shown(template);
-        Err(Error::Settings(format!("The URL {url} {problem}")))
+        Err(Error::Settings(format!("the URL {url} {problem}")))
     };
     if !template.contains(FILE) {
         return refused("must have {file} in the place of the file");
@@ -370,7 +374,7 @@ fn shown(url: &str) -> String {
 fn cannot_fetch(url: &str, problem: &str) -> Error {
     let shown = shown(url);
     let problem = problem.replace(url, &shown);
-    Error::Fetch(format!("Cannot fetch {shown}: {problem}"))
+    Error::Fetch(format!("cannot fetch {shown}: {problem}"))
 }
 
 fn header(headers: &HeaderMap, name: &str) -> Option<String> {
@@ -498,7 +502,7 @@ mod tests {
 
         let refused = fetcher.send(url, url, &Vec::new(), Some(Instant::now()));
 
-        let expected = Error::Fetch(format!("Cannot fetch {url}: timeout"));
+        let expected = Error::Fetch(format!("cannot fetch {url}: timeout"));
         assert_eq!(refused.unwrap_err(), expected);
     }
 

@@ -39,7 +39,8 @@ fn ctx(pairs: &[(&str, &str)]) -> Context {
 /// A manager with `Number` registered under Java's class name, loaded with `json`.
 fn numbers(json: &str) -> Result<ConfigManager, Error> {
     let memory = InMemory::new();
-    let configs = memory.configs().register::<Number>(NUMBER)?;
+    let configs = memory.configs();
+    configs.register::<Number>(NUMBER)?;
     memory.load_configs(json)?;
     Ok(configs)
 }
@@ -101,7 +102,7 @@ fn every_level_is_deserialized_at_load() {
     let message = format_error(numbers(&file(NUMBER, broken)));
 
     assert!(
-        message.starts_with(&format!("Cannot read {NUMBER}: ")),
+        message.starts_with(&format!("cannot read {NUMBER}: ")),
         "{message}"
     );
 }
@@ -129,7 +130,8 @@ fn unregistered_entry_is_a_json_value() {
 #[test]
 fn registered_struct_is_read_from_the_file() {
     let memory = InMemory::new();
-    let configs = memory.configs().register::<Limits>("limits").unwrap();
+    let configs = memory.configs();
+    configs.register::<Limits>("limits").unwrap();
     memory
         .load_configs(&file(
             "limits",
@@ -153,13 +155,13 @@ const NULL_IN_RULE: &str = r#"{ "value": { "number": 1 }, "modifiers": { "type":
 #[test]
 fn null_values_are_refused_for_registered_types() {
     for (entry, problem) in [
-        (NULL_IN_ENTRY, "An entry needs a \"value\""),
-        (NULL_IN_CONTEXT, "An entry needs a \"value\""),
-        (NULL_IN_RULE, "A rule needs a \"value\""),
+        (NULL_IN_ENTRY, "an entry needs a \"value\""),
+        (NULL_IN_CONTEXT, "an entry needs a \"value\""),
+        (NULL_IN_RULE, "a rule needs a \"value\""),
     ] {
         assert_eq!(
             format_error(numbers(&file(NUMBER, entry))),
-            format!("Cannot read {NUMBER}: {problem}")
+            format!("cannot read {NUMBER}: {problem}")
         );
     }
 }
@@ -219,9 +221,44 @@ fn undefined_json_config_is_an_empty_object() {
     );
 }
 
+/// The README says that `.unwrap_or_default()` also swallows `WrongType`.
+#[test]
+fn unwrap_or_default_swallows_the_wrong_type() {
+    let memory = InMemory::new();
+    memory.set_config("n", 5_u32).unwrap();
+    let configs = memory.configs();
+
+    let wrong = configs.get::<String>("n", &Context::new());
+
+    assert!(matches!(wrong, Err(Error::WrongType { .. })));
+    let swallowed = configs
+        .get::<String>("n", &Context::new())
+        .unwrap_or_default();
+    assert!(swallowed.is_empty());
+}
+
+#[test]
+fn register_borrows_the_manager_and_chains() {
+    fn register_all(configs: &ConfigManager) -> Result<(), Error> {
+        configs
+            .register::<Number>(NUMBER)?
+            .register::<Limits>("limits")?;
+        Ok(())
+    }
+    let configs = InMemory::new().configs();
+    register_all(&configs).unwrap();
+    assert!(matches!(
+        configs.register::<Limits>(NUMBER),
+        Err(Error::AlreadyRegistered { .. })
+    ));
+    // The manager is still there after the error.
+    assert!(configs.register::<Number>(NUMBER).is_ok());
+}
+
 #[test]
 fn registering_twice() {
-    let configs = ConfigManager::default()
+    let configs = ConfigManager::default();
+    configs
         .register::<Number>(NUMBER)
         .unwrap()
         .register::<Number>(NUMBER)
@@ -240,7 +277,7 @@ fn registering_twice() {
     assert_eq!(
         error.to_string(),
         format!(
-            "Config {NUMBER} is registered as {}, not {}",
+            "config {NUMBER} is registered as {}, not {}",
             std::any::type_name::<Number>(),
             std::any::type_name::<Limits>()
         )
@@ -250,7 +287,8 @@ fn registering_twice() {
 #[test]
 fn lookup_errors() {
     let memory = InMemory::new();
-    let configs = memory.configs().register::<Number>(NUMBER).unwrap();
+    let configs = memory.configs();
+    configs.register::<Number>(NUMBER).unwrap();
     memory
         .load_configs(
             r#"{ "configs": {
@@ -329,7 +367,7 @@ fn numbers_as_java_reads_them() {
     ] {
         assert_eq!(
             json_value(written).unwrap_err(),
-            Error::Format(format!("Cannot read k: Number {written} {problem}"))
+            Error::Format(format!("cannot read k: number {written} {problem}"))
         );
     }
 
@@ -359,11 +397,11 @@ fn structure_is_checked_as_for_flags() {
     assert!(numbers(r#"{ "configs": [1] }"#).unwrap().names().is_empty());
     assert_eq!(
         numbers(r#"{ "x": 1 }"#).unwrap_err(),
-        Error::Format("Missing root field configs".to_owned())
+        Error::Format("missing root field configs".to_owned())
     );
     assert_eq!(
         numbers(r#"{ "configs": {}, "configs": {} }"#).unwrap_err(),
-        Error::Format("Root field configs appears twice".to_owned())
+        Error::Format("root field configs appears twice".to_owned())
     );
 }
 
@@ -408,7 +446,7 @@ fn unknown_fields_follow_the_type() {
         other => panic!("expected a format error, got {other:?}"),
     };
     assert!(
-        message.starts_with(&format!("Cannot read {NUMBER}: ")),
+        message.starts_with(&format!("cannot read {NUMBER}: ")),
         "{message}"
     );
     assert!(message.contains("extra"), "{message}");
@@ -438,7 +476,7 @@ fn deep_value_loads_and_drops_on_a_small_stack() {
 fn unpaired_surrogate_in_a_value_is_refused_as_json() {
     // The one documented difference: Java reads it as '?'.
     assert!(
-        matches!(json_value(r#""\ud83d""#), Err(Error::Json(message)) if message.starts_with("Cannot read k: "))
+        matches!(json_value(r#""\ud83d""#), Err(Error::Json(message)) if message.starts_with("cannot read k: "))
     );
 }
 

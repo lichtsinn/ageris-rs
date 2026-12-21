@@ -29,7 +29,8 @@ fn content(number: i32) -> String {
 #[test]
 fn same_content_keeps_the_same_objects() {
     let memory = InMemory::new();
-    let configs = memory.configs().register::<Number>("n").unwrap();
+    let configs = memory.configs();
+    configs.register::<Number>("n").unwrap();
     memory.load_configs(&content(1)).unwrap();
     let first = configs.get::<Number>("n", &Context::new()).unwrap();
 
@@ -42,7 +43,8 @@ fn same_content_keeps_the_same_objects() {
 #[test]
 fn new_content_builds_new_objects_and_held_ones_keep_their_values() {
     let memory = InMemory::new();
-    let configs = memory.configs().register::<Number>("n").unwrap();
+    let configs = memory.configs();
+    configs.register::<Number>("n").unwrap();
     memory.load_configs(&content(1)).unwrap();
     let held = configs.get::<Number>("n", &Context::new()).unwrap();
 
@@ -74,7 +76,8 @@ fn registering_again_reloads_the_same_content() {
 #[test]
 fn failed_load_keeps_the_last_good_configs() {
     let memory = InMemory::new();
-    let configs = memory.configs().register::<Number>("n").unwrap();
+    let configs = memory.configs();
+    configs.register::<Number>("n").unwrap();
     memory.load_configs(&content(1)).unwrap();
 
     let broken = r#"{ "configs": { "n": { "value": { "number": "x" } }, "m": { "value": 1 } } }"#;
@@ -131,7 +134,8 @@ fn set_config_refuses_a_type_registered_otherwise() {
 #[test]
 fn set_config_then_the_same_content_loads_again() {
     let memory = InMemory::new();
-    let configs = memory.configs().register::<Number>("n").unwrap();
+    let configs = memory.configs();
+    configs.register::<Number>("n").unwrap();
     memory.load_configs(&content(1)).unwrap();
     memory.set_config("n", Number { number: 9 }).unwrap();
 
@@ -176,8 +180,8 @@ fn version(v: u32) -> String {
 #[test]
 fn readers_see_one_complete_version() {
     let memory = InMemory::new();
-    let configs = memory
-        .configs()
+    let configs = memory.configs();
+    configs
         .register::<Version>("version")
         .unwrap()
         .register::<Version>("other")
