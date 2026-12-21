@@ -2,6 +2,25 @@
 
 All notable changes to this crate are listed here. The crate follows semantic versioning.
 
+## 0.1.2 (2026-12-21)
+
+Breaking changes:
+
+- `on_update` and `on_status_change` of `FeatureFlagManager` and `ConfigManager` return a `ListenerHandle` (`#[must_use]`),
+  which removes the listener when it is dropped, so that a component can remove its listeners when it shuts down. To keep
+  a listener for good, as before, call `keep()`: `flags.on_update(listener).keep();`.
+
+Other changes:
+
+- Dropping a feature flag or a config nested deeply no longer recurses once per level. On Rust 1.85, a debug build
+  overflowed a 256 KiB stack when it dropped a flag nested as deep as Jackson allows; the tests now pass on the MSRV.
+- `Status` displays the cause of its error: `stale: cannot load ff.json: gone`. The text of `Error` itself is unchanged.
+- The documentation shows the untyped lookup of a JSON config, `evaluate::<serde_json::Value>`, with its reasons, as an
+  OpenFeature provider needs it, and tests pin it for texts, whole numbers, floats, objects and a missing name.
+- First release on crates.io: `publish = false` is gone, the description names configuration and policies, and the
+  package holds only the sources, `README.md`, `CHANGELOG.md`, `LICENSE` and `NOTICE`. CI checks it with
+  `cargo publish --dry-run`. The README installs from crates.io.
+
 ## 0.1.1 (2026-12-20)
 
 Breaking changes:

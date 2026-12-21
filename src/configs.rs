@@ -16,7 +16,7 @@ use serde::de::DeserializeOwned;
 use serde_json::Value;
 use serde_json::value::RawValue;
 
-use crate::status::{self, Loaded, Status, Update, Watch};
+use crate::status::{self, ListenerHandle, Loaded, Status, Update, Watch};
 use crate::tree::{self, Node, Position};
 use crate::{Context, Error, Evaluation, Reason, murmur3, numbers, parse};
 
@@ -292,6 +292,28 @@ impl ConfigManager {
     /// config that is missing or holds another class, this fails as `get` does, with [`Error::NotFound`] or
     /// [`Error::WrongType`]. A config the file writes as `null`, on which Java throws, fails with `Error::NotFound`.
     ///
+    /// # The untyped lookup
+    ///
+    /// A config with no registered type is read as a [`serde_json::Value`], and `evaluate::<serde_json::Value>` answers
+    /// it with its reason. This is the lookup for code that does not know the types of the configs, such as an
+    /// OpenFeature provider: the caller reads the value as a text, a number or an object. A name registered with a
+    /// type answers [`Error::WrongType`] here, so such a caller takes a manager of its own from
+    /// [`Ageris::configs`](crate::Ageris::configs), which registers nothing.
+    ///
+    /// ```
+    /// use ageris::testing::InMemory;
+    /// use ageris::{Context, Reason};
+    /// use serde_json::Value;
+    ///
+    /// let memory = InMemory::new();
+    /// memory.load_configs(r#"{ "configs": { "retries": { "value": 3 } } }"#)?;
+    ///
+    /// let retries = memory.configs().evaluate::<Value>("retries", &Context::new())?;
+    /// assert_eq!(retries.value().as_i64(), Some(3));
+    /// assert_eq!(retries.reason(), Reason::Static);
+    /// # Ok::<(), ageris::Error>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// The errors of [`get`](Self::get): [`Error::WrongType`] and [`Error::NotFound`].
@@ -353,16 +375,25 @@ impl ConfigManager {
     ///
     /// Listeners run on the loader's thread, and every refresh waits for them: keep them quick. A panic in one is
     /// logged; the update stays applied and the other listeners are still called.
-    pub fn on_update(&self, listener: impl Fn(&Update) + Send + Sync + 'static) {
-        self.shared.watch.on_update(listener);
+    ///
+    /// The listener is removed when the returned [`ListenerHandle`] is dropped; to keep it for good, call
+    /// [`keep`](ListenerHandle::keep): `configs.on_update(listener).keep();`.
+    pub fn on_update(&self, listener: impl Fn(&Update) + Send + Sync + 'static) -> ListenerHandle {
+        self.shared.watch.on_update(listener)
     }
 
     /// Calls `listener` when the status changes: on the first load, when the first attempt fails, when a refresh fails
     /// and leaves the manager stale, and when it recovers. It is not called again while the manager stays stale or
     /// keeps failing its first load. On an update that also changes the status, it is called before the listeners of
     /// [`on_update`](Self::on_update), under the same rules as those.
-    pub fn on_status_change(&self, listener: impl Fn(&Status) + Send + Sync + 'static) {
-        self.shared.watch.on_status_change(listener);
+    ///
+    /// The listener is removed when the returned [`ListenerHandle`] is dropped; to keep it for good, call
+    /// [`keep`](ListenerHandle::keep).
+    pub fn on_status_change(
+        &self,
+        listener: impl Fn(&Status) + Send + Sync + 'static,
+    ) -> ListenerHandle {
+        self.shared.watch.on_status_change(listener)
     }
 
     pub(crate) fn watch(&self) -> &Watch {

@@ -85,6 +85,25 @@ fn docs_rs_builds_every_feature() {
 }
 
 #[test]
+fn the_description_names_flags_configuration_and_policies() {
+    assert_eq!(
+        env!("CARGO_PKG_DESCRIPTION"),
+        "Feature flags, configuration and policies from Ageris JSON files, evaluated locally with the same answers as Ageris for Java"
+    );
+}
+
+#[test]
+fn the_crate_can_be_published() {
+    let manifest = include_str!("../Cargo.toml");
+    assert!(
+        !manifest
+            .lines()
+            .any(|line| line.trim() == "publish = false"),
+        "Cargo.toml still says publish = false"
+    );
+}
+
+#[test]
 fn badges_state_what_cargo_toml_says() {
     let msrv = env!("CARGO_PKG_RUST_VERSION");
     assert!(README.contains(&format!("badge/MSRV-{msrv}-blue")));
@@ -95,7 +114,52 @@ fn badges_state_what_cargo_toml_says() {
 }
 
 #[test]
-fn the_changelog_has_an_entry_for_this_version() {
-    let heading = format!("\n## {}", env!("CARGO_PKG_VERSION"));
-    assert!(include_str!("../CHANGELOG.md").contains(&heading));
+fn the_readme_installs_from_crates_io() {
+    let minor = format!(
+        "{}.{}",
+        env!("CARGO_PKG_VERSION_MAJOR"),
+        env!("CARGO_PKG_VERSION_MINOR")
+    );
+    assert!(README.contains(&format!("ageris = \"{minor}\"")));
+    assert!(README.contains(&format!(
+        "ageris = {{ version = \"{minor}\", features = [\"http\"] }}"
+    )));
+    assert!(!README.contains("not on crates.io"));
+    assert!(!README.contains("git = \"https://github.com/lichtsinn/ageris-rs\""));
+}
+
+#[test]
+fn the_changelog_has_a_dated_entry_for_this_version() {
+    let heading = format!("\n## {} (", env!("CARGO_PKG_VERSION"));
+    let changelog = include_str!("../CHANGELOG.md");
+    let (_, after) = changelog
+        .split_once(&heading)
+        .expect("an entry for this version");
+    let date = after.split(')').next().unwrap();
+    let shape: Vec<bool> = date.chars().map(|c| c.is_ascii_digit()).collect();
+    assert!(
+        date.len() == 10
+            && date.chars().nth(4) == Some('-')
+            && date.chars().nth(7) == Some('-')
+            && shape
+                .iter()
+                .enumerate()
+                .all(|(index, digit)| *digit || index == 4 || index == 7),
+        "the heading of this version has no date such as 2026-12-21: {date:?}"
+    );
+}
+
+#[test]
+fn listener_handles_are_a_breaking_change_with_their_fix() {
+    // Pinned to the version that introduced the handles: later versions have entries of their own.
+    let changelog = include_str!("../CHANGELOG.md");
+    let entry = changelog
+        .split("\n## ")
+        .find(|entry| entry.starts_with("0.1.2 ("))
+        .expect("an entry for 0.1.2");
+    let (breaking, _) = entry
+        .split_once("Other changes:")
+        .expect("an entry with a list of other changes");
+    assert!(breaking.contains("Breaking changes:"));
+    assert!(breaking.contains("flags.on_update(listener).keep();"));
 }

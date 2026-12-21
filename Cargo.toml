@@ -3,16 +3,20 @@ members = ["."]
 
 [package]
 name = "ageris"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2024"
 rust-version = "1.85"
 license = "Apache-2.0"
 repository = "https://github.com/lichtsinn/ageris-rs"
 readme = "README.md"
-description = "Feature flags evaluated locally from Ageris JSON files, with the same answers as Ageris for Java"
+description = "Feature flags, configuration and policies from Ageris JSON files, evaluated locally with the same answers as Ageris for Java"
 keywords = ["feature-flags", "configuration", "toggles"]
 categories = ["config"]
-publish = false
+exclude = [
+    "logo/", ".github/", "rust-toolchain.toml",
+    ".claude/", ".factory/", "docs/", "examples/", "tests/",
+    "AGENTS.md", "SECURITY.md", "deny.toml", ".gitattributes", ".gitignore",
+]
 
 [package.metadata.docs.rs]
 all-features = true

@@ -38,4 +38,4 @@ pub use fetch::{Fetcher, FileFetcher};
 #[cfg(feature = "http")]
 pub use http::{HttpFetcher, HttpFetcherBuilder};
 pub use loader::{Ageris, AgerisBuilder, Loader};
-pub use status::{Status, Update};
+pub use status::{ListenerHandle, Status, Update};

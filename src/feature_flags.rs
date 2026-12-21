@@ -14,7 +14,7 @@ use serde_json::value::RawValue;
 
 use crate::coerce::{self, Coerced, ValueProblem};
 use crate::parse;
-use crate::status::{Loaded, Status, Update, Watch};
+use crate::status::{ListenerHandle, Loaded, Status, Update, Watch};
 use crate::tree::{self, Node, Position};
 use crate::{Context, Error, Evaluation, Reason, murmur3};
 
@@ -200,16 +200,25 @@ impl FeatureFlagManager {
     ///
     /// Listeners run on the loader's thread, and every refresh waits for them: keep them quick. A panic in one is
     /// logged; the update stays applied and the other listeners are still called.
-    pub fn on_update(&self, listener: impl Fn(&Update) + Send + Sync + 'static) {
-        self.shared.watch.on_update(listener);
+    ///
+    /// The listener is removed when the returned [`ListenerHandle`] is dropped; to keep it for good, call
+    /// [`keep`](ListenerHandle::keep): `flags.on_update(listener).keep();`.
+    pub fn on_update(&self, listener: impl Fn(&Update) + Send + Sync + 'static) -> ListenerHandle {
+        self.shared.watch.on_update(listener)
     }
 
     /// Calls `listener` when the status changes: on the first load, when the first attempt fails, when a refresh fails
     /// and leaves the manager stale, and when it recovers. It is not called again while the manager stays stale or
     /// keeps failing its first load. On an update that also changes the status, it is called before the listeners of
     /// [`on_update`](Self::on_update), under the same rules as those.
-    pub fn on_status_change(&self, listener: impl Fn(&Status) + Send + Sync + 'static) {
-        self.shared.watch.on_status_change(listener);
+    ///
+    /// The listener is removed when the returned [`ListenerHandle`] is dropped; to keep it for good, call
+    /// [`keep`](ListenerHandle::keep).
+    pub fn on_status_change(
+        &self,
+        listener: impl Fn(&Status) + Send + Sync + 'static,
+    ) -> ListenerHandle {
+        self.shared.watch.on_status_change(listener)
     }
 
     pub(crate) fn watch(&self) -> &Watch {

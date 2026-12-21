@@ -25,7 +25,9 @@ fn main() -> Result<(), ageris::Error> {
     let flags = ageris.feature_flags("feature-flags.json");
     let configs = ageris.configs("configs.json");
     configs.register::<RateLimits>("com.example.RateLimits")?;
-    flags.on_update(|update| println!("Loaded the flags {:?}", update.names()));
+    flags
+        .on_update(|update| println!("Loaded the flags {:?}", update.names()))
+        .keep();
 
     // Keep the loader for as long as the files should be refreshed.
     let loader = ageris.start()?;

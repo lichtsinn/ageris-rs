@@ -21,7 +21,7 @@ that refreshes them.
 | `feature_flags` | builds a snapshot of flags from `parse`, and `FeatureFlagManager` |
 | `configs` | the registry of config types, builds a snapshot of configs, and `ConfigManager` |
 | `context` | `Context`, the caller's values |
-| `status` | `Status`, `Update`, and `Watch`: the status of a manager and its listeners |
+| `status` | `Status`, `Update`, `ListenerHandle` (removes its listener when dropped), and `Watch`: the status of a manager and its listeners |
 | `fetch` | the trait `Fetcher` and `FileFetcher` |
 | `http` | `HttpFetcher` and its builder, behind the feature `http` |
 | `loader` | `Ageris`, its builder, and `Loader`: the background thread that refreshes the managers |

@@ -51,22 +51,26 @@ fn start(ageris: Ageris, script: Script) -> Started {
 fn recorded(flags: &FeatureFlagManager) -> Arc<Mutex<Vec<String>>> {
     let events = Arc::new(Mutex::new(Vec::new()));
     let written = Arc::clone(&events);
-    flags.on_update(move |update| {
-        written
-            .lock()
-            .unwrap()
-            .push(format!("update {}", update.names().join(",")));
-    });
+    flags
+        .on_update(move |update| {
+            written
+                .lock()
+                .unwrap()
+                .push(format!("update {}", update.names().join(",")));
+        })
+        .keep();
     let written = Arc::clone(&events);
-    flags.on_status_change(move |status| {
-        let state = match status {
-            Status::NotLoaded { error: Some(_) } => "not loaded",
-            Status::Loaded => "loaded",
-            Status::Stale { .. } => "stale",
-            other => panic!("not a change: {other:?}"),
-        };
-        written.lock().unwrap().push(state.to_owned());
-    });
+    flags
+        .on_status_change(move |status| {
+            let state = match status {
+                Status::NotLoaded { error: Some(_) } => "not loaded",
+                Status::Loaded => "loaded",
+                Status::Stale { .. } => "stale",
+                other => panic!("not a change: {other:?}"),
+            };
+            written.lock().unwrap().push(state.to_owned());
+        })
+        .keep();
     events
 }
 
@@ -175,6 +179,30 @@ fn status_and_events_follow_java() {
 }
 
 #[test]
+fn dropped_status_handle_removes_the_status_listener() {
+    let (fetcher, script) = scripted();
+    let ageris = ageris(fetcher);
+    let flags = ageris.feature_flags("ff.json");
+    let heard = Arc::new(AtomicUsize::new(0));
+    let counted = Arc::clone(&heard);
+    let handle = flags.on_status_change(move |_| {
+        counted.fetch_add(1, Ordering::SeqCst);
+    });
+    let started = start(ageris, script);
+
+    started.script.answer("ff.json", Ok(A));
+    assert_eq!(heard.load(Ordering::SeqCst), 1);
+    drop(handle);
+
+    // The refresh that fails makes the manager stale, which a listener would hear.
+    started
+        .script
+        .answer("ff.json", Err(Error::Fetch("gone".to_owned())));
+    assert!(matches!(flags.status(), Status::Stale { .. }));
+    assert_eq!(heard.load(Ordering::SeqCst), 1);
+}
+
+#[test]
 fn revert_keeps_the_same_objects() {
     let (fetcher, script) = scripted();
     let ageris = ageris(fetcher);
@@ -245,9 +273,11 @@ fn unchanged_content_is_not_loaded_again() {
     let flags = ageris.feature_flags("ff.json");
     let updates = Arc::new(AtomicUsize::new(0));
     let counted = Arc::clone(&updates);
-    flags.on_update(move |_| {
-        counted.fetch_add(1, Ordering::SeqCst);
-    });
+    flags
+        .on_update(move |_| {
+            counted.fetch_add(1, Ordering::SeqCst);
+        })
+        .keep();
     let started = start(ageris, script);
 
     for _ in 0..3 {
@@ -285,7 +315,9 @@ fn await_first_load_returns_after_listeners() {
     let flags = ageris.feature_flags("ff.json");
     let called = Arc::new(AtomicBool::new(false));
     let set = Arc::clone(&called);
-    flags.on_update(move |_| set.store(true, Ordering::SeqCst));
+    flags
+        .on_update(move |_| set.store(true, Ordering::SeqCst))
+        .keep();
     let started = start(ageris, script);
 
     started.script.reply("ff.json", Ok(A));
@@ -420,12 +452,14 @@ fn shutdown_inside_a_listener_returns() {
     let taken = Arc::clone(&slot);
     let returned = Arc::new(AtomicBool::new(false));
     let set = Arc::clone(&returned);
-    flags.on_update(move |_| {
-        if let Some(loader) = taken.lock().unwrap().take() {
-            loader.shutdown();
-        }
-        set.store(true, Ordering::SeqCst);
-    });
+    flags
+        .on_update(move |_| {
+            if let Some(loader) = taken.lock().unwrap().take() {
+                loader.shutdown();
+            }
+            set.store(true, Ordering::SeqCst);
+        })
+        .keep();
     *slot.lock().unwrap() = Some(ageris.start().unwrap());
 
     script.reply("ff.json", Ok(A));
@@ -490,10 +524,12 @@ fn dropping_the_loader_inside_a_listener() {
     let taken = Arc::clone(&slot);
     let dropped = Arc::new(AtomicBool::new(false));
     let set = Arc::clone(&dropped);
-    flags.on_update(move |_| {
-        drop(taken.lock().unwrap().take());
-        set.store(true, Ordering::SeqCst);
-    });
+    flags
+        .on_update(move |_| {
+            drop(taken.lock().unwrap().take());
+            set.store(true, Ordering::SeqCst);
+        })
+        .keep();
     *slot.lock().unwrap() = Some(ageris.start().unwrap());
 
     script.reply("ff.json", Ok(A));
@@ -559,8 +595,10 @@ fn listener_panic_keeps_the_update_and_the_thread() {
     let (fetcher, script) = scripted();
     let ageris = ageris(fetcher);
     let flags = ageris.feature_flags("ff.json");
-    flags.on_update(|_| panic!("an update listener"));
-    flags.on_status_change(|_| panic!("a status listener"));
+    flags.on_update(|_| panic!("an update listener")).keep();
+    flags
+        .on_status_change(|_| panic!("a status listener"))
+        .keep();
     let events = recorded(&flags);
     let started = start(ageris, script);
 

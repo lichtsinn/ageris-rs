@@ -41,19 +41,18 @@ Ageris runs inside your application. It needs no server: it reads configuration 
 
 ## Add it to your project
 
-Ageris for Rust is not on crates.io yet. Until it is, depend on the repository:
+Ageris for Rust is on [crates.io](https://crates.io/crates/ageris):
 
 ```toml
 [dependencies]
-ageris = { git = "https://github.com/lichtsinn/ageris-rs" }
+ageris = "0.1"
 ```
 
-`Cargo.lock` keeps the commit you built with until you run `cargo update`. To
-[read the files over HTTP](#reading-the-files-over-http), turn on the feature `http`:
+To [read the files over HTTP](#reading-the-files-over-http) with `HttpFetcher`, turn on the feature `http`:
 
 ```toml
 [dependencies]
-ageris = { git = "https://github.com/lichtsinn/ageris-rs", features = ["http"] }
+ageris = { version = "0.1", features = ["http"] }
 ```
 
 ## Quick start
@@ -179,6 +178,12 @@ it fails with `Error::AlreadyRegistered`.
 define it. Java answers a new object from the class's no-argument constructor instead. A JSON entry the file does not
 define answers an empty object, as in Java. An entry written as `null` answers `Error::NotFound`, typed or JSON (not an
 empty object); Java fails on it with a `NullPointerException`.
+
+To read a config without knowing its type, ask for a `serde_json::Value`: `configs.evaluate::<serde_json::Value>(name,
+&context)` answers any entry that has no registered type, with its [reason](#finding-out-why), as a text, a number or an
+object that the caller reads. This is the lookup for code such as an OpenFeature provider. A name registered with a type
+answers `Error::WrongType` there, so such code takes a manager of its own from `Ageris::configs`, which registers
+nothing.
 
 `.unwrap_or_default()` gives `T::default()` instead, but it swallows every error: `Error::WrongType` too, which hides a
 mistake in the code. It also allocates a new object on each call. To replace only a missing entry, match on
@@ -339,17 +344,24 @@ a row are not reported again. When a file becomes good again with the content lo
 # use ageris::{Ageris, FileFetcher, Status};
 # let ageris = Ageris::builder().fetcher(FileFetcher::new("config/")).build()?;
 let flags = ageris.feature_flags("feature-flags.json");
-flags.on_update(|update| println!("Loaded {:?}", update.names()));
-flags.on_status_change(|status| {
-    if let Status::Stale { since, error } = status {
-        eprintln!("Flags are stale since {since:?}: {error}");
-        if let Some(cause) = error.source() {
-            eprintln!("Caused by: {cause}");
+flags.on_update(|update| println!("Loaded {:?}", update.names())).keep();
+flags
+    .on_status_change(|status| {
+        if let Status::Stale { since, error } = status {
+            eprintln!("Flags are stale since {since:?}: {error}");
+            if let Some(cause) = error.source() {
+                eprintln!("Caused by: {cause}");
+            }
         }
-    }
-});
+    })
+    .keep();
 # Ok::<(), ageris::Error>(())
 ```
+
+Both methods return a `ListenerHandle`. Dropping it removes the listener, so a component that shuts down drops its
+handles; `keep()` leaves the listener registered for good, as the example above does. Once the drop has returned, no
+event that starts later calls the listener. An event already under way may still call it once, also when the listener
+drops its own handle.
 
 Listeners run on the loader's thread, and every refresh waits for them, so keep them quick. A panic in one is logged; the
 update stays applied.

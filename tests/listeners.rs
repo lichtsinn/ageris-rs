@@ -36,7 +36,7 @@ fn manager_outside_ageris_is_not_loaded() {
 fn in_memory_calls_flag_listeners_on_each_change() {
     let memory = InMemory::new();
     let (record, listener) = recorder();
-    memory.feature_flags().on_update(listener);
+    memory.feature_flags().on_update(listener).keep();
 
     memory.set_flag("x", true).set_flag("x", true);
     memory.load_feature_flags(A_AND_B).unwrap();
@@ -51,7 +51,7 @@ fn in_memory_calls_config_listeners_on_each_change() {
     let json = r#"{"configs":{"b":{"value":1},"a":{"value":2}}}"#;
     let memory = InMemory::new();
     let (record, listener) = recorder();
-    memory.configs().on_update(listener);
+    memory.configs().on_update(listener).keep();
 
     memory.set_config("x", 1u32).unwrap();
     memory.set_config("x", 1u32).unwrap();
@@ -63,12 +63,31 @@ fn in_memory_calls_config_listeners_on_each_change() {
 }
 
 #[test]
+fn dropped_handles_remove_listeners_of_both_managers() {
+    let memory = InMemory::new();
+    let (flag_record, flag_listener) = recorder();
+    let (config_record, config_listener) = recorder();
+    let flag_handle = memory.feature_flags().on_update(flag_listener);
+    let config_handle = memory.configs().on_update(config_listener);
+
+    memory.set_flag("x", true);
+    memory.set_config("x", 1u32).unwrap();
+    drop(flag_handle);
+    drop(config_handle);
+    memory.set_flag("y", true);
+    memory.set_config("y", 1u32).unwrap();
+
+    assert_eq!(*flag_record.lock().unwrap(), ["x"]);
+    assert_eq!(*config_record.lock().unwrap(), ["x"]);
+}
+
+#[test]
 fn failed_in_memory_load_calls_no_listener_and_keeps_the_status() {
     let memory = InMemory::new();
     let (flag_record, flag_listener) = recorder();
     let (config_record, config_listener) = recorder();
-    memory.feature_flags().on_update(flag_listener);
-    memory.configs().on_update(config_listener);
+    memory.feature_flags().on_update(flag_listener).keep();
+    memory.configs().on_update(config_listener).keep();
 
     let flags_refused = memory.load_feature_flags("not json");
     let configs_refused = memory.load_configs("not json");
@@ -98,10 +117,12 @@ fn lookup_inside_a_listener_sees_the_new_value() {
     let flags = memory.feature_flags();
     let seen = Arc::new(Mutex::new(Vec::new()));
     let (looked_up, written) = (flags.clone(), Arc::clone(&seen));
-    flags.on_update(move |_| {
-        let active = looked_up.is_active("a", &Context::new());
-        written.lock().unwrap().push(active);
-    });
+    flags
+        .on_update(move |_| {
+            let active = looked_up.is_active("a", &Context::new());
+            written.lock().unwrap().push(active);
+        })
+        .keep();
 
     memory.set_flag("a", true).set_flag("a", false);
 

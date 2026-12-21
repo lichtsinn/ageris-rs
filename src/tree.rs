@@ -40,6 +40,22 @@ pub(crate) struct Rule<T> {
     pub(crate) node: Node<T>,
 }
 
+/// A loop, not recursion: a tree as deep as Jackson allows drops on a small stack. The drop glue of the fields would
+/// recurse once per level, which overflows 256 KiB in a debug build on Rust 1.85.
+impl<T> Drop for Node<T> {
+    fn drop(&mut self) {
+        let mut pending: Vec<Box<Modifiers<T>>> = self.modifiers.take().into_iter().collect();
+        while let Some(mut modifiers) = pending.pop() {
+            for (_, mut node) in modifiers.contexts.drain() {
+                pending.extend(node.modifiers.take());
+            }
+            for mut rule in modifiers.rules.drain(..) {
+                pending.extend(rule.node.modifiers.take());
+            }
+        }
+    }
+}
+
 impl<T> Node<T> {
     /// The value for `context`: the value of the deepest node the caller's values lead to. `seed` is the seed of the
     /// entry this node belongs to. A loop, not recursion, and no allocation.

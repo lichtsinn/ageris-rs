@@ -14,10 +14,6 @@ unused-allowed-license = "allow"
 # WebAssembly only, Mozilla root certificate data (through rustls-platform-verifier; no other target compiles it)
 exceptions = [{ crate = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] }]
 
-# the crate itself is not published yet; its dependencies are still checked
-[licenses.private]
-ignore = true
-
 [bans]
 multiple-versions = "warn"
 
