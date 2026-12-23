@@ -20,7 +20,8 @@ const TOP_LEVEL: &[&str] = &[
 #[test]
 fn package_holds_only_what_a_build_needs() {
     let output = Command::new(env!("CARGO"))
-        .args(["package", "--list", "--allow-dirty"])
+        // Named: in the workspace, the command would list the other package too.
+        .args(["package", "--list", "--allow-dirty", "-p", "ageris"])
         .current_dir(env!("CARGO_MANIFEST_DIR"))
         .output()
         .unwrap();

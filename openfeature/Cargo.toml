@@ -1,0 +1,26 @@
+[package]
+name = "ageris-openfeature"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.85"
+license = "Apache-2.0"
+repository = "https://github.com/lichtsinn/ageris-rs"
+readme = "README.md"
+description = "OpenFeature provider for Ageris: feature flags and configs evaluated locally, with the same answers as the Ageris provider for Java"
+keywords = ["openfeature", "feature-flags", "configuration"]
+categories = ["config"]
+exclude = ["examples/", "tests/"]
+
+[dependencies]
+ageris = { version = "0.1.2", path = ".." }
+async-trait = "0.1"
+log = "0.4"
+# with its default features, which bring in mockall: open-feature 0.3.0 does not compile without them
+open-feature = "0.3"
+serde_json = "1"
+tokio = { version = "1", default-features = false, features = ["sync"] }
+
+[dev-dependencies]
+# for a DateTime attribute of a context
+time = "0.3"
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "time"] }

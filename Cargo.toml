@@ -1,5 +1,6 @@
 [workspace]
-members = ["."]
+members = [".", "openfeature"]
+default-members = [".", "openfeature"]
 
 [package]
 name = "ageris"

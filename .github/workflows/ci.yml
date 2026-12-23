@@ -17,10 +17,15 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-deny,cargo-audit
-      - run: cargo deny check
-      - run: cargo audit
-      # packages and builds the crate as crates.io would; uploads nothing
-      - run: cargo publish --dry-run --all-features
+      # --workspace: without it, only the root package and its dependencies are checked
+      - run: cargo deny --workspace check
+      # RUSTSEC-2026-0009: time before 0.3.47, which needs Rust 1.88 while this workspace supports 1.85. Reachable only
+      # through time's parsing functions, which neither ageris-openfeature nor its tests call; applications resolve their
+      # own time. deny.toml ignores it too.
+      - run: cargo audit --ignore RUSTSEC-2026-0009
+      # packages and builds each crate as crates.io would; uploads nothing
+      - run: cargo publish --dry-run --all-features -p ageris
+      - run: cargo publish --dry-run -p ageris-openfeature
   msrv:
     runs-on: ubuntu-latest
     steps:

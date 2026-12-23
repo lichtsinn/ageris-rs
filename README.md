@@ -38,6 +38,8 @@ Ageris runs inside your application. It needs no server: it reads configuration 
 - **[Listeners](#status-and-listeners)** that are called when content or status changes.
 - **[Reasons](#finding-out-why).** A lookup can say why it returned its value, and which context or rule matched.
 - **[Test support](#flags-in-tests)** that sets feature flags, configs and policies from Rust, with no files.
+- **[OpenFeature](https://github.com/lichtsinn/ageris-rs/blob/main/openfeature/README.md).** The crate
+  `ageris-openfeature` is a provider for the OpenFeature SDK.
 
 ## Add it to your project
 

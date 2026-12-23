@@ -31,6 +31,26 @@ that refreshes them.
 `configs` uses `parse`, `tree`, `numbers`, `murmur3` and `status`; `loader` uses `fetch`, `status` and both managers;
 `testing` uses `feature_flags` and `configs`. Nothing depends on `testing` or `loader`.
 
+## The crate `ageris-openfeature`
+
+The folder `openfeature/` is a second crate of the workspace: a provider for the OpenFeature Rust SDK, ported from the
+provider of Ageris for Java. It uses only the public API of `ageris`, and nothing in `ageris` depends on it.
+
+| Module | Responsibility |
+|---|---|
+| `context` | the SDK's `EvaluationContext` as an `ageris::Context` (Java's `ContextMapping`) |
+| `values` | the JSON of a config as the SDK's `StructValue` (Java's `JsonValues`) |
+| `provider` | `AgerisProvider` and its builder: lookups, start, status (Java's `AgerisProvider`) |
+
+`provider` uses `context` and `values`, which use neither each other nor `provider`.
+
+- Lookups call `ageris` directly, since they do not block. `initialize` waits for the first attempt on a thread of its
+  own and awaits a `tokio::sync::oneshot`: unlike `spawn_blocking`, this works on any runtime, and on none.
+- The provider adds no listeners and sends no events, since the SDK has none. `status()` is read from the two managers on
+  each call.
+- A lookup copies the caller's attributes into an `ageris::Context`, which owns its texts. Java copies nothing; avoiding
+  the copy needs a new lookup in `ageris`, so there is no allocation test.
+
 ## External systems
 
 - The file system, through `FileFetcher`.

@@ -1,10 +1,14 @@
-# cargo deny check: advisories, licenses, bans and sources (https://embarkstudios.github.io/cargo-deny/)
+# cargo deny --workspace check: advisories, licenses, bans and sources (https://embarkstudios.github.io/cargo-deny/)
 [graph]
 all-features = true
 
 [advisories]
 version = 2
 yanked = "deny"
+# cargo audit ignores the same advisory, in .github/workflows/ci.yml
+ignore = [
+    { id = "RUSTSEC-2026-0009", reason = "time before 0.3.47, which needs Rust 1.88 while this workspace supports 1.85; reachable only through time's parsing functions, which neither ageris-openfeature nor its tests call; applications resolve their own time" },
+]
 
 [licenses]
 version = 2
